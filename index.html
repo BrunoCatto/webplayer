@@ -4,6 +4,19 @@
   <meta charset="UTF-8">
   <title>IPTV WEB Player</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  
+  <!-- ESCUDO DE TECLADO: Carrega ANTES do core.js para liberar P, M e todas as teclas nos inputs -->
+  <script>
+    ['keydown', 'keyup', 'keypress'].forEach(eventType => {
+      window.addEventListener(eventType, function(e) {
+        const tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') {
+          e.stopImmediatePropagation();
+        }
+      }, true); // O 'true' garante prioridade máxima antes de qualquer outro script
+    });
+  </script>
+
   <!-- Include HLS.js via CDN -->
   <script src="https://jsdelivr.net"></script>
   <!-- Custom CSS -->
@@ -183,26 +196,11 @@
   <!-- Seu script original -->
   <script src="core.js"></script>
 
-  <!-- Script de Xtream Codes + Abas + Organização em Pastas + Liberação de Teclado -->
+  <!-- Script de Xtream Codes + Abas + Organização em Pastas -->
   <script>
     let currentM3UItems = [];
     let activeTab = 'live';
     let isOrganizing = false;
-
-    // 0. Impede que o core.js roube as teclas quando estiver digitando em qualquer campo de texto
-    function protectInputTyping(inputEl) {
-      if (!inputEl) return;
-      ['keydown', 'keyup', 'keypress'].forEach(evt => {
-        inputEl.addEventListener(evt, (e) => {
-          e.stopPropagation();
-        });
-      });
-    }
-
-    // Protege os 3 campos de login imediatamente
-    ['xtreamHost', 'xtreamUser', 'xtreamPass'].forEach(id => {
-      protectInputTyping(document.getElementById(id));
-    });
 
     // 1. Carrega login salvo anteriormente
     window.addEventListener('DOMContentLoaded', () => {
@@ -308,13 +306,12 @@
       });
       channelsContainer.appendChild(tabsBar);
 
-      // Cria campo de busca no topo e protege a digitação
+      // Cria campo de busca no topo
       const searchInput = document.createElement('input');
       searchInput.type = 'text';
       searchInput.id = 'channelSearchInput';
       searchInput.className = 'search-box';
       searchInput.placeholder = '🔍 Buscar na aba atual...';
-      protectInputTyping(searchInput);
       searchInput.addEventListener('input', (e) => filterChannels(e.target.value));
       channelsContainer.appendChild(searchInput);
 
@@ -323,3 +320,7 @@
         const tabContainer = document.createElement('div');
         tabContainer.className = 'tab-content';
         tabContainer.dataset.tabContent = typeKey;
+        tabContainer.style.display = activeTab === typeKey ? 'block' : 'none';
+
+        const foldersMap = groupedByType[typeKey];
+
