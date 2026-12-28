@@ -5,11 +5,11 @@
   <title>IPTV WEB Player</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- Include HLS.js via CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script src="https://jsdelivr.net"></script>
   <!-- Custom CSS -->
   <link rel="stylesheet" href="style.css">
   <style>
-    /* Estilos extras para o Login Xtream Codes combinando com seu tema */
+    /* Estilos extras para Login Xtream Codes */
     .xtream-login {
       background-color: rgba(17, 17, 17, 0.85);
       padding: 10px;
@@ -49,15 +49,69 @@
       margin-top: 4px;
       color: #aaa;
     }
-    /* Ajuste na altura do container principal para acomodar a barra de login */
     .main-container {
       height: calc(100vh - 300px);
+    }
+
+    /* Estilos das Pastas (Categorias) e Busca */
+    .search-box {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 10px;
+      background-color: #111;
+      border: 1px solid #444;
+      color: #fff;
+      border-radius: 4px;
+      font-size: 0.95rem;
+    }
+    .folder-group {
+      margin-bottom: 6px;
+      border: 1px solid #383838;
+      border-radius: 4px;
+      overflow: hidden;
+      background-color: rgba(25, 25, 25, 0.9);
+    }
+    .folder-header {
+      background-color: #2c2c2c;
+      padding: 12px;
+      cursor: pointer;
+      font-weight: bold;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+      transition: background 0.2s;
+    }
+    .folder-header:hover {
+      background-color: #3a3a3a;
+    }
+    .folder-badge {
+      background-color: #3498db;
+      color: #fff;
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      border-radius: 12px;
+    }
+    .folder-content {
+      display: none;
+      padding-left: 8px;
+      background-color: rgba(18, 18, 18, 0.95);
+    }
+    .folder-group.open .folder-content {
+      display: block;
+    }
+    .folder-group.open .folder-icon {
+      transform: rotate(90deg);
+    }
+    .folder-icon {
+      display: inline-block;
+      margin-right: 8px;
+      transition: transform 0.2s;
     }
   </style>
 </head>
 <body>
   <header>
-    <!-- Replace "logo.png" with your logo file name -->
     <img src="logo.png" alt="IPTV Logo">
     <h1>IPTV WEB Player</h1>
   </header>
@@ -100,8 +154,129 @@
   <!-- Seu script original -->
   <script src="core.js"></script>
 
-  <!-- Script de integração Xtream Codes -->
+  <!-- Script de Xtream Codes + Organização em Pastas -->
   <script>
+    let currentM3UGroups = []; // Guarda a ordem das categorias extraídas da lista
+    let isOrganizing = false;
+
+    // 1. Carrega login salvo anteriormente (se existir)
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('xtreamHost').value = localStorage.getItem('iptv_host') || '';
+      document.getElementById('xtreamUser').value = localStorage.getItem('iptv_user') || '';
+      document.getElementById('xtreamPass').value = localStorage.getItem('iptv_pass') || '';
+    });
+
+    // 2. Extrai as categorias (group-title) sempre que um arquivo .m3u for carregado
+    document.getElementById('m3uFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const text = event.target.result;
+        const lines = text.split(/\r?\n/);
+        currentM3UGroups = [];
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (line.startsWith('#EXTINF:')) {
+            const match = line.match(/group-title="([^"]*)"/i);
+            const groupName = (match && match[1].trim()) ? match[1].trim() : 'Sem Categoria';
+            currentM3UGroups.push(groupName);
+          }
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // 3. Observa quando o core.js desenha os canais e os agrupa em pastas
+    const channelsContainer = document.getElementById('channelsContainer');
+    const observer = new MutationObserver(() => {
+      if (isOrganizing) return;
+      const channelElements = Array.from(channelsContainer.querySelectorAll(':scope > .channel'));
+      if (channelElements.length === 0) return;
+
+      isOrganizing = true;
+      organizeIntoFolders(channelElements);
+      isOrganizing = false;
+    });
+
+    observer.observe(channelsContainer, { childList: true });
+
+    function organizeIntoFolders(channelElements) {
+      const foldersMap = new Map();
+
+      channelElements.forEach((el, index) => {
+        const groupName = currentM3UGroups[index] || 'Geral';
+        if (!foldersMap.has(groupName)) {
+          foldersMap.set(groupName, []);
+        }
+        foldersMap.get(groupName).push(el);
+      });
+
+      channelsContainer.innerHTML = '';
+
+      // Cria campo de busca no topo da lista
+      const searchInput = document.createElement('input');
+      searchInput.type = 'text';
+      searchInput.className = 'search-box';
+      searchInput.placeholder = '🔍 Buscar canal ou filme...';
+      searchInput.addEventListener('input', (e) => filterChannels(e.target.value));
+      channelsContainer.appendChild(searchInput);
+
+      // Cria as pastas (categorias)
+      foldersMap.forEach((items, groupName) => {
+        const folderDiv = document.createElement('div');
+        folderDiv.className = 'folder-group';
+
+        const headerDiv = document.createElement('div');
+        headerDiv.className = 'folder-header';
+        headerDiv.innerHTML = `
+          <span><span class="folder-icon">▶</span>📁 ${groupName}</span>
+          <span class="folder-badge">${items.length}</span>
+        `;
+
+        const contentDiv = document.createElement('div');
+        contentDiv.className = 'folder-content';
+
+        items.forEach(item => contentDiv.appendChild(item));
+
+        headerDiv.addEventListener('click', () => {
+          folderDiv.classList.toggle('open');
+        });
+
+        folderDiv.appendChild(headerDiv);
+        folderDiv.appendChild(contentDiv);
+        channelsContainer.appendChild(folderDiv);
+      });
+    }
+
+    // 4. Filtro de busca rápida dentro das pastas
+    function filterChannels(query) {
+      const term = query.toLowerCase().trim();
+      const folders = channelsContainer.querySelectorAll('.folder-group');
+
+      folders.forEach(folder => {
+        const channels = folder.querySelectorAll('.channel');
+        let visibleCount = 0;
+
+        channels.forEach(ch => {
+          const match = ch.textContent.toLowerCase().includes(term);
+          ch.style.display = match ? '' : 'none';
+          if (match) visibleCount++;
+        });
+
+        if (term === '') {
+          folder.style.display = '';
+          folder.classList.remove('open');
+        } else {
+          folder.style.display = visibleCount > 0 ? '' : 'none';
+          if (visibleCount > 0) folder.classList.add('open');
+        }
+      });
+    }
+
+    // 5. Lógica de conexão Xtream Codes
     document.getElementById('btnXtreamLogin').addEventListener('click', async () => {
       let host = document.getElementById('xtreamHost').value.trim();
       const user = document.getElementById('xtreamUser').value.trim();
@@ -115,13 +290,16 @@
         return;
       }
 
-      // Garante que o endereço tenha http:// e não termine com barra /
       if (!host.startsWith('http://') && !host.startsWith('https://')) {
         host = 'http://' + host;
       }
       host = host.replace(/\/$/, '');
 
-      // URL padrão da API Xtream Codes para baixar a lista em formato M3U Plus (HLS)
+      // Salva os dados no navegador para o próximo acesso
+      localStorage.setItem('iptv_host', host);
+      localStorage.setItem('iptv_user', user);
+      localStorage.setItem('iptv_pass', pass);
+
       const m3uUrl = `${host}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=m3u8`;
 
       statusEl.style.color = '#3498db';
@@ -132,30 +310,3 @@
         const response = await fetch(m3uUrl);
         if (!response.ok) throw new Error('Falha na resposta do servidor.');
         
-        const m3uContent = await response.text();
-        if (!m3uContent.includes('#EXTM3U')) {
-          throw new Error('Usuário/Senha inválidos ou lista vazia.');
-        }
-
-        // Cria um arquivo virtual e injeta no seu input #m3uFile para o core.js ler automaticamente
-        const file = new File([m3uContent], 'xtream_playlist.m3u', { type: 'audio/x-mpegurl' });
-        const dataTransfer = new DataTransfer();
-        dataTransfer.items.add(file);
-
-        const fileInput = document.getElementById('m3uFile');
-        fileInput.files = dataTransfer.files;
-        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-
-        statusEl.style.color = '#2ecc71';
-        statusEl.textContent = 'Conectado com sucesso! Lista carregada.';
-      } catch (error) {
-        console.error(error);
-        statusEl.style.color = '#e74c3c';
-        statusEl.textContent = 'Erro ao conectar: Verifique os dados ou se o servidor bloqueia CORS no navegador.';
-      } finally {
-        if (spinner) spinner.style.display = 'none';
-      }
-    });
-  </script>
-</body>
-</html>
