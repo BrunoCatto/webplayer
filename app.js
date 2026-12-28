@@ -1,10 +1,15 @@
-(function() {
-  const s = document.createElement('script');
-  s.src = 'https://cloudflare.com';
-  document.head.appendChild(s);
+// Carrega bibliotecas HLS e MPEG-TS dinamicamente
+(function loadLibs() {
+  const s1 = document.createElement('script');
+  s1.src = 'https://cloudflare.com';
+  document.head.appendChild(s1);
+
+  const s2 = document.createElement('script');
+  s2.src = 'https://jsdelivr.net';
+  document.head.appendChild(s2);
 })();
 
-let mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], hls = null;
+let mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], hls = null, mpegtsPlayer = null;
 
 function setMode(m) {
   mode = m;
@@ -68,6 +73,7 @@ async function loadTab(t) {
     catsEl.innerHTML = '<div class="cat">Erro ao carregar</div>';
   }
 }
+
 async function loginM3U() {
   const url = document.getElementById('m3u-url').value.trim();
   if (!url) return msg('Cole o link M3U.', true);
@@ -151,18 +157,27 @@ async function selectItem(i) {
   epBox.innerHTML = '';
 
   if (mode === 'm3u') return play(i.direct_url);
-  if (tab === 'live') return play(`${cfg.url}/live/${cfg.user}/${cfg.pass}/${i.stream_id}.m3u8`);
-  if (tab === 'vod') return play(`${cfg.url}/movie/${cfg.user}/${cfg.pass}/${i.stream_id}.${i.container_extension || 'mp4'}`);
+
+  if (tab === 'live') {
+    return play(`${cfg.url}/live/${cfg.user}/${cfg.pass}/${i.stream_id}.m3u8`);
+  }
+
+  if (tab === 'vod') {
+    const ext = i.container_extension || 'mp4';
+    return play(`${cfg.url}/movie/${cfg.user}/${cfg.pass}/${i.stream_id}.${ext}`);
+  }
 
   if (tab === 'series') {
     document.getElementById('p-desc').textContent = 'Buscando episódios...';
     try {
       const res = await fetch(`${cfg.url}/player_api.php?username=${encodeURIComponent(cfg.user)}&password=${encodeURIComponent(cfg.pass)}&action=get_series_info&series_id=${i.series_id}`);
       const data = await res.json();
+
       if (!data.episodes || Object.keys(data.episodes).length === 0) {
-        document.getElementById('p-desc').textContent = 'Nenhum episódio cadastrado.';
+        document.getElementById('p-desc').textContent = 'Nenhum episódio cadastrado para esta série.';
         return;
       }
+
       epBox.style.display = 'block';
       let count = 0;
       const seasons = Array.isArray(data.episodes) ? { '1': data.episodes } : data.episodes;
@@ -185,24 +200,31 @@ async function selectItem(i) {
           });
         }
       });
-      document.getElementById('p-desc').textContent = count > 0 ? `Selecione um episódio (${count}):` : 'Nenhum episódio encontrado.';
+
+      document.getElementById('p-desc').textContent = count > 0 ? `Selecione um episódio (${count} disponíveis):` : 'Nenhum episódio encontrado.';
     } catch (e) {
       document.getElementById('p-desc').textContent = 'Erro ao carregar episódios: ' + e.message;
     }
   }
 }
 
-function play(url) {
+function stopPlayers() {
   const v = document.getElementById('vid');
   if (hls) { hls.destroy(); hls = null; }
+  if (mpegtsPlayer) { mpegtsPlayer.destroy(); mpegtsPlayer = null; }
   v.pause();
   v.removeAttribute('src');
   v.load();
+}
+
+function play(url) {
+  const v = document.getElementById('vid');
+  stopPlayers();
   document.getElementById('p-desc').textContent = 'Carregando transmissão...';
 
   if (url.includes('.m3u8')) {
     if (typeof Hls !== 'undefined' && Hls.isSupported()) {
-      hls = new Hls();
+      hls = new Hls({ enableWorker: true });
       hls.loadSource(url);
       hls.attachMedia(v);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -211,28 +233,32 @@ function play(url) {
       });
       hls.on(Hls.Events.ERROR, (event, data) => {
         if (data.fatal) {
-          document.getElementById('p-desc').textContent = 'Erro HLS: ' + data.details + ' (verifique F12 > Network)';
+          playTsFallback(url.replace('.m3u8', '.ts'));
         }
       });
     } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
       v.src = url;
       v.play().catch(() => {});
     } else {
-      document.getElementById('p-desc').textContent = 'Aguarde 2 segundos e clique novamente no canal.';
+      document.getElementById('p-desc').textContent = 'Aguarde o player carregar e clique novamente.';
     }
   } else {
     v.src = url;
     v.play().then(() => {
       document.getElementById('p-desc').textContent = 'Reproduzindo vídeo';
     }).catch(() => {
-      document.getElementById('p-desc').textContent = 'Clique no play do vídeo para iniciar.';
+      document.getElementById('p-desc').textContent = 'Clique no play do player ou formato não suportado pelo navegador.';
     });
   }
 }
 
-function exitApp() {
-  if (hls) { hls.destroy(); hls = null; }
-  document.getElementById('vid').pause();
-  document.getElementById('app-screen').style.display = 'none';
-  document.getElementById('login-screen').style.display = 'flex';
-}
+function playTsFallback(tsUrl) {
+  const v = document.getElementById('vid');
+  if (typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
+    stopPlayers();
+    mpegtsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: tsUrl });
+    mpegtsPlayer.attachMediaElement(v);
+    mpegtsPlayer.load();
+    mpegtsPlayer.play();
+    document.getElementById('p-desc').textContent = 'Reproduzindo ao vivo (TS)';
+  } else {
