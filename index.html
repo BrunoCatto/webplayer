@@ -53,7 +53,36 @@
       height: calc(100vh - 300px);
     }
 
-    /* Estilos das Pastas (Categorias) e Busca */
+    /* Estilos das Abas Principais (TV, Filmes, Séries) */
+    .category-tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px 6px;
+      background-color: #1a1a1a;
+      color: #ccc;
+      border: 1px solid #383838;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+      text-align: center;
+    }
+    .tab-btn:hover {
+      background-color: #2e2e2e;
+      color: #fff;
+    }
+    .tab-btn.active {
+      background-color: #3498db;
+      color: #fff;
+      border-color: #3498db;
+    }
+
+    /* Estilos da Busca e das Pastas (Categorias) */
     .search-box {
       width: 100%;
       padding: 10px;
@@ -154,19 +183,20 @@
   <!-- Seu script original -->
   <script src="core.js"></script>
 
-  <!-- Script de Xtream Codes + Organização em Pastas -->
+  <!-- Script de Xtream Codes + Abas + Organização em Pastas -->
   <script>
-    let currentM3UGroups = []; // Guarda a ordem das categorias extraídas da lista
+    let currentM3UItems = []; // Guarda { group, type } de cada item na ordem da lista
+    let activeTab = 'live';   // Aba ativa padrão: 'live', 'movie' ou 'series'
     let isOrganizing = false;
 
-    // 1. Carrega login salvo anteriormente (se existir)
+    // 1. Carrega login salvo anteriormente
     window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('xtreamHost').value = localStorage.getItem('iptv_host') || '';
       document.getElementById('xtreamUser').value = localStorage.getItem('iptv_user') || '';
       document.getElementById('xtreamPass').value = localStorage.getItem('iptv_pass') || '';
     });
 
-    // 2. Extrai as categorias (group-title) sempre que um arquivo .m3u for carregado
+    // 2. Extrai categoria (group-title) e tipo (TV, Filme ou Série) pela URL do stream
     document.getElementById('m3uFile').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -175,21 +205,40 @@
       reader.onload = (event) => {
         const text = event.target.result;
         const lines = text.split(/\r?\n/);
-        currentM3UGroups = [];
+        currentM3UItems = [];
 
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i].trim();
           if (line.startsWith('#EXTINF:')) {
             const match = line.match(/group-title="([^"]*)"/i);
             const groupName = (match && match[1].trim()) ? match[1].trim() : 'Sem Categoria';
-            currentM3UGroups.push(groupName);
+
+            // Procura a linha da URL logo abaixo do #EXTINF
+            let streamUrl = '';
+            for (let j = i + 1; j < lines.length; j++) {
+              const nextLine = lines[j].trim();
+              if (nextLine && !nextLine.startsWith('#')) {
+                streamUrl = nextLine.toLowerCase();
+                break;
+              }
+            }
+
+            // Detecta o tipo pelo padrão de URL do Xtream Codes / M3U
+            let contentType = 'live';
+            if (streamUrl.includes('/movie/')) {
+              contentType = 'movie';
+            } else if (streamUrl.includes('/series/')) {
+              contentType = 'series';
+            }
+
+            currentM3UItems.push({ group: groupName, type: contentType });
           }
         }
       };
       reader.readAsText(file);
     });
 
-    // 3. Observa quando o core.js desenha os canais e os agrupa em pastas
+    // 3. Observa quando o core.js desenha os canais e organiza em Abas + Pastas
     const channelsContainer = document.getElementById('channelsContainer');
     const observer = new MutationObserver(() => {
       if (isOrganizing) return;
@@ -197,116 +246,75 @@
       if (channelElements.length === 0) return;
 
       isOrganizing = true;
-      organizeIntoFolders(channelElements);
+      organizeIntoTabsAndFolders(channelElements);
       isOrganizing = false;
     });
 
     observer.observe(channelsContainer, { childList: true });
 
-    function organizeIntoFolders(channelElements) {
-      const foldersMap = new Map();
+    function organizeIntoTabsAndFolders(channelElements) {
+      // Estrutura separada por tipo
+      const groupedByType = {
+        live: new Map(),
+        movie: new Map(),
+        series: new Map()
+      };
+
+      const counts = { live: 0, movie: 0, series: 0 };
 
       channelElements.forEach((el, index) => {
-        const groupName = currentM3UGroups[index] || 'Geral';
-        if (!foldersMap.has(groupName)) {
-          foldersMap.set(groupName, []);
+        const meta = currentM3UItems[index] || { group: 'Geral', type: 'live' };
+        const targetMap = groupedByType[meta.type];
+
+        if (!targetMap.has(meta.group)) {
+          targetMap.set(meta.group, []);
         }
-        foldersMap.get(groupName).push(el);
+        targetMap.get(meta.group).push(el);
+        counts[meta.type]++;
       });
 
       channelsContainer.innerHTML = '';
 
-      // Cria campo de busca no topo da lista
+      // Cria a barra de Abas (TV, Filmes, Séries)
+      const tabsBar = document.createElement('div');
+      tabsBar.className = 'category-tabs';
+
+      const tabDefinitions = [
+        { id: 'live', label: `📺 TV (${counts.live})` },
+        { id: 'movie', label: `🎬 Filmes (${counts.movie})` },
+        { id: 'series', label: `🍿 Séries (${counts.series})` }
+      ];
+
+      tabDefinitions.forEach(tab => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `tab-btn ${activeTab === tab.id ? 'active' : ''}`;
+        btn.dataset.tab = tab.id;
+        btn.textContent = tab.label;
+        btn.addEventListener('click', () => switchTab(tab.id));
+        tabsBar.appendChild(btn);
+      });
+      channelsContainer.appendChild(tabsBar);
+
+      // Cria campo de busca no topo
       const searchInput = document.createElement('input');
       searchInput.type = 'text';
+      searchInput.id = 'channelSearchInput';
       searchInput.className = 'search-box';
-      searchInput.placeholder = '🔍 Buscar canal ou filme...';
+      searchInput.placeholder = '🔍 Buscar na aba atual...';
       searchInput.addEventListener('input', (e) => filterChannels(e.target.value));
       channelsContainer.appendChild(searchInput);
 
-      // Cria as pastas (categorias)
-      foldersMap.forEach((items, groupName) => {
-        const folderDiv = document.createElement('div');
-        folderDiv.className = 'folder-group';
+      // Cria os containers de cada aba
+      ['live', 'movie', 'series'].forEach(typeKey => {
+        const tabContainer = document.createElement('div');
+        tabContainer.className = 'tab-content';
+        tabContainer.dataset.tabContent = typeKey;
+        tabContainer.style.display = activeTab === typeKey ? 'block' : 'none';
 
-        const headerDiv = document.createElement('div');
-        headerDiv.className = 'folder-header';
-        headerDiv.innerHTML = `
-          <span><span class="folder-icon">▶</span>📁 ${groupName}</span>
-          <span class="folder-badge">${items.length}</span>
-        `;
+        const foldersMap = groupedByType[typeKey];
 
-        const contentDiv = document.createElement('div');
-        contentDiv.className = 'folder-content';
-
-        items.forEach(item => contentDiv.appendChild(item));
-
-        headerDiv.addEventListener('click', () => {
-          folderDiv.classList.toggle('open');
-        });
-
-        folderDiv.appendChild(headerDiv);
-        folderDiv.appendChild(contentDiv);
-        channelsContainer.appendChild(folderDiv);
-      });
-    }
-
-    // 4. Filtro de busca rápida dentro das pastas
-    function filterChannels(query) {
-      const term = query.toLowerCase().trim();
-      const folders = channelsContainer.querySelectorAll('.folder-group');
-
-      folders.forEach(folder => {
-        const channels = folder.querySelectorAll('.channel');
-        let visibleCount = 0;
-
-        channels.forEach(ch => {
-          const match = ch.textContent.toLowerCase().includes(term);
-          ch.style.display = match ? '' : 'none';
-          if (match) visibleCount++;
-        });
-
-        if (term === '') {
-          folder.style.display = '';
-          folder.classList.remove('open');
+        if (foldersMap.size === 0) {
+          tabContainer.innerHTML = `<p style="text-align:center; color:#888; padding:20px;">Nenhum conteúdo encontrado nesta aba.</p>`;
         } else {
-          folder.style.display = visibleCount > 0 ? '' : 'none';
-          if (visibleCount > 0) folder.classList.add('open');
-        }
-      });
-    }
-
-    // 5. Lógica de conexão Xtream Codes
-    document.getElementById('btnXtreamLogin').addEventListener('click', async () => {
-      let host = document.getElementById('xtreamHost').value.trim();
-      const user = document.getElementById('xtreamUser').value.trim();
-      const pass = document.getElementById('xtreamPass').value.trim();
-      const statusEl = document.getElementById('xtreamStatus');
-      const spinner = document.getElementById('spinner');
-
-      if (!host || !user || !pass) {
-        statusEl.style.color = '#e74c3c';
-        statusEl.textContent = 'Por favor, preencha Servidor, Usuário e Senha.';
-        return;
-      }
-
-      if (!host.startsWith('http://') && !host.startsWith('https://')) {
-        host = 'http://' + host;
-      }
-      host = host.replace(/\/$/, '');
-
-      // Salva os dados no navegador para o próximo acesso
-      localStorage.setItem('iptv_host', host);
-      localStorage.setItem('iptv_user', user);
-      localStorage.setItem('iptv_pass', pass);
-
-      const m3uUrl = `${host}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=m3u8`;
-
-      statusEl.style.color = '#3498db';
-      statusEl.textContent = 'Conectando ao servidor e baixando canais...';
-      if (spinner) spinner.style.display = 'flex';
-
-      try {
-        const response = await fetch(m3uUrl);
-        if (!response.ok) throw new Error('Falha na resposta do servidor.');
-        
+          foldersMap.forEach((items, groupName) => {
