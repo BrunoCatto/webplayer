@@ -4,17 +4,14 @@
   <meta charset="UTF-8">
   <title>IPTV WEB Player</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Biblioteca HLS.js completa -->
   <script src="https://jsdelivr.net"></script>
   <style>
-    /* Reset e Estilos Base */
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: Arial, sans-serif;
       color: #fff;
       background-color: #000;
-      /* Imagem de fundo com película escura para leitura */
       background-image: linear-gradient(rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.72)), url('fundo.jpg');
       background-size: cover;
       background-position: center;
@@ -35,12 +32,11 @@
       gap: 10px;
     }
     header img { height: 42px; }
-    header h1 { font-size: 1.4rem; letter-spacing: 0.5px; }
+    header h1 { font-size: 1.4rem; }
 
-    /* Painel de Conexão (Abas Xtream vs M3U) */
     .connection-panel {
-      background-color: rgba(17, 17, 17, 0.9);
-      padding: 10px 15px;
+      background-color: rgba(17, 17, 17, 0.92);
+      padding: 12px 15px;
       border-bottom: 1px solid #333;
       text-align: center;
     }
@@ -61,7 +57,6 @@
       font-weight: bold;
       border-radius: 4px;
       font-size: 0.85rem;
-      transition: 0.2s;
     }
     .mode-btn.active {
       background: #3498db;
@@ -98,17 +93,16 @@
       cursor: pointer;
       font-size: 0.9rem;
       font-weight: bold;
-      transition: background 0.2s;
     }
     .btn-connect:hover { background-color: #27ae60; }
 
     #statusBar {
-      font-size: 0.85rem;
+      font-size: 0.88rem;
       margin-top: 8px;
       color: #bbb;
+      font-weight: bold;
     }
 
-    /* Layout Principal: Player + Grade */
     .main-container {
       display: flex;
       flex: 1;
@@ -135,7 +129,7 @@
       position: absolute;
       top: 12px;
       left: 12px;
-      background: rgba(0, 0, 0, 0.7);
+      background: rgba(0, 0, 0, 0.75);
       padding: 6px 12px;
       border-radius: 4px;
       font-size: 0.85rem;
@@ -145,7 +139,6 @@
       z-index: 5;
     }
 
-    /* Spinner de Carregamento */
     .spinner-overlay {
       position: absolute;
       top: 0; left: 0;
@@ -166,11 +159,10 @@
     }
     @keyframes spin { 100% { transform: rotate(360deg); } }
 
-    /* Barra Lateral: Abas, Busca e Pastas */
     .channel-list {
       flex: 1.2;
       min-width: 310px;
-      background-color: rgba(28, 28, 28, 0.9);
+      background-color: rgba(28, 28, 28, 0.92);
       padding: 10px;
       overflow-y: auto;
       border-left: 1px solid #333;
@@ -196,7 +188,6 @@
       cursor: pointer;
       font-weight: bold;
       font-size: 0.8rem;
-      transition: 0.2s;
     }
     .tab-btn:hover { background-color: #2a2a2a; color: #fff; }
     .tab-btn.active {
@@ -264,7 +255,6 @@
       align-items: center;
       gap: 10px;
       font-size: 0.88rem;
-      transition: background 0.15s;
     }
     .channel:hover { background-color: #333; }
     .channel.selected { background-color: #2980b9; font-weight: bold; }
@@ -278,7 +268,7 @@
     }
 
     footer {
-      background-color: rgba(17, 17, 17, 0.9);
+      background-color: rgba(17, 17, 17, 0.92);
       padding: 8px;
       text-align: center;
       border-top: 1px solid #333;
@@ -306,7 +296,6 @@
       <button type="button" class="mode-btn" id="modeM3uBtn">Lista M3U (Link ou Arquivo)</button>
     </div>
 
-    <!-- Formulário Xtream Codes -->
     <div class="login-row" id="xtreamForm">
       <input type="text" id="xtreamHost" placeholder="Servidor DNS (ex: http://servidor.com:8080)">
       <input type="text" id="xtreamUser" placeholder="Usuário">
@@ -314,7 +303,6 @@
       <button type="button" class="btn-connect" id="btnConnectXtream">Conectar</button>
     </div>
 
-    <!-- Formulário M3U -->
     <div class="login-row" id="m3uForm" style="display: none;">
       <input type="text" id="m3uUrlInput" placeholder="Cole o link .m3u / .m3u8 aqui">
       <button type="button" class="btn-connect" id="btnLoadM3uUrl">Carregar Link</button>
@@ -359,10 +347,19 @@
     let catalog = { live: new Map(), movie: new Map(), series: new Map() };
     let counts = { live: 0, movie: 0, series: 0 };
 
-    // Alternar abas de conexão (Xtream vs M3U)
     document.getElementById('modeXtreamBtn').onclick = function() {
       this.classList.add('active');
       document.getElementById('modeM3uBtn').classList.remove('active');
       document.getElementById('xtreamForm').style.display = 'flex';
+      document.getElementById('m3uForm').style.display = 'none';
+    };
 
-      
+    document.getElementById('modeM3uBtn').onclick = function() {
+      this.classList.add('active');
+      document.getElementById('modeXtreamBtn').classList.remove('active');
+      document.getElementById('m3uForm').style.display = 'flex';
+      document.getElementById('xtreamForm').style.display = 'none';
+    };
+
+    window.addEventListener('DOMContentLoaded', function() {
+      document.getElementById('xtreamHost').value = localStorage.getItem('iptv_host') || '';
