@@ -1,4 +1,4 @@
-let mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], hls = null;
+let mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], tsPlayer = null;
 
 function setMode(m) {
   mode = m;
@@ -143,50 +143,92 @@ async function selectItem(i) {
   document.getElementById('p-title').textContent = i.name;
   const epBox = document.getElementById('ep-list');
   epBox.style.display = 'none';
-  if (mode === 'm3u') return play(i.direct_url);
-  if (tab === 'live') return play(`${cfg.url}/live/${cfg.user}/${cfg.pass}/${i.stream_id}.m3u8`);
-  if (tab === 'vod') return play(`${cfg.url}/movie/${cfg.user}/${cfg.pass}/${i.stream_id}.${i.container_extension || 'mp4'}`);
+  epBox.innerHTML = '';
+
+  if (mode === 'm3u') return play(i.direct_url, i.type === 'live');
+  if (tab === 'live') return play(`${cfg.url}/live/${cfg.user}/${cfg.pass}/${i.stream_id}.ts`, true);
+  if (tab === 'vod') return play(`${cfg.url}/movie/${cfg.user}/${cfg.pass}/${i.stream_id}.${i.container_extension || 'mp4'}`, false);
+
   if (tab === 'series') {
     document.getElementById('p-desc').textContent = 'Buscando episódios...';
-    const res = await fetch(`${cfg.url}/player_api.php?username=${cfg.user}&password=${cfg.pass}&action=get_series_info&series_id=${i.series_id}`);
-    const data = await res.json();
-    epBox.innerHTML = '';
-    epBox.style.display = 'block';
-    Object.keys(data.episodes || {}).forEach(s => {
-      data.episodes[s].forEach(ep => {
-        const b = document.createElement('button');
-        b.className = 'ep';
-        b.textContent = `T${s} E${ep.episode_num} - ${ep.title || 'Episódio'}`;
-        b.onclick = () => play(`${cfg.url}/series/${cfg.user}/${cfg.pass}/${ep.id}.${ep.container_extension || 'mp4'}`);
-        epBox.appendChild(b);
+    try {
+      const res = await fetch(`${cfg.url}/player_api.php?username=${encodeURIComponent(cfg.user)}&password=${encodeURIComponent(cfg.pass)}&action=get_series_info&series_id=${i.series_id}`);
+      const data = await res.json();
+      const rawEps = data.episodes || {};
+      const seasons = Array.isArray(rawEps) ? { '1': rawEps } : rawEps;
+      epBox.style.display = 'block';
+      let count = 0;
+
+      Object.keys(seasons).forEach(s => {
+        (seasons[s] || []).forEach(ep => {
+          count++;
+          const b = document.createElement('button');
+          b.className = 'ep';
+          const num = ep.episode_num || count;
+          b.textContent = `T${s} E${num} - ${ep.title || 'Episódio ' + num}`;
+          b.onclick = () => play(`${cfg.url}/series/${cfg.user}/${cfg.pass}/${ep.id}.${ep.container_extension || 'mp4'}`, false);
+          epBox.appendChild(b);
+        });
       });
-    });
-    document.getElementById('p-desc').textContent = 'Selecione um episódio:';
+      document.getElementById('p-desc').textContent = count > 0 ? `Episódios (${count}):` : 'Nenhum episódio encontrado.';
+    } catch (e) {
+      document.getElementById('p-desc').textContent = 'Erro episódios: ' + e.message;
+    }
   }
 }
 
-function play(url) {
+function stopPlayer() {
   const v = document.getElementById('vid');
-  document.getElementById('p-desc').textContent = 'Carregando vídeo...';
-  if (hls) { hls.destroy(); hls = null; }
-  if (url.includes('.m3u8') && typeof Hls !== 'undefined' && Hls.isSupported()) {
-    hls = new Hls();
-    hls.loadSource(url);
-    hls.attachMedia(v);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      v.play();
-      document.getElementById('p-desc').textContent = 'Ao vivo';
-    });
+  if (tsPlayer) {
+    tsPlayer.pause();
+    tsPlayer.unload();
+    tsPlayer.detachMediaElement();
+    tsPlayer.destroy();
+    tsPlayer = null;
+  }
+  v.pause();
+  v.removeAttribute('src');
+  v.load();
+}
+
+function play(url, isLiveTs) {
+  const v = document.getElementById('vid');
+  stopPlayer();
+  document.getElementById('p-desc').textContent = 'Carregando transmissão...';
+
+  // Converte caminho relativo (/api/...) em URL absoluta para o worker do mpegts.js funcionar
+  const fullUrl = url.startsWith('/') ? window.location.origin + url : url;
+
+  if (isLiveTs || fullUrl.includes('.ts')) {
+    if (typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
+      tsPlayer = mpegts.createPlayer({
+        type: 'mpegts',
+        isLive: true,
+        url: fullUrl
+      });
+      tsPlayer.attachMediaElement(v);
+      tsPlayer.load();
+      tsPlayer.play();
+      document.getElementById('p-desc').textContent = 'Reproduzindo ao vivo (MPEG-TS)';
+
+      tsPlayer.on(mpegts.Events.ERROR, (errType, errDetail) => {
+        document.getElementById('p-desc').textContent = `Erro TS: ${errType} (${errDetail})`;
+      });
+    } else {
+      document.getElementById('p-desc').textContent = 'Erro: mpegts.js não carregado no index.html.';
+    }
   } else {
-    v.src = url;
-    v.play().catch(() => {});
-    document.getElementById('p-desc').textContent = 'Reproduzindo';
+    v.src = fullUrl;
+    v.play().then(() => {
+      document.getElementById('p-desc').textContent = 'Reproduzindo vídeo';
+    }).catch(() => {
+      document.getElementById('p-desc').textContent = 'Clique no play ou formato de vídeo incompatível.';
+    });
   }
 }
 
 function exitApp() {
-  if (hls) hls.destroy();
-  document.getElementById('vid').pause();
+  stopPlayer();
   document.getElementById('app-screen').style.display = 'none';
   document.getElementById('login-screen').style.display = 'flex';
 }
