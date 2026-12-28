@@ -1,3 +1,14 @@
+// Carrega bibliotecas HLS e MPEG-TS dinamicamente
+(function loadLibs() {
+  const s1 = document.createElement('script');
+  s1.src = 'https://cloudflare.com';
+  document.head.appendChild(s1);
+
+  const s2 = document.createElement('script');
+  s2.src = 'https://jsdelivr.net';
+  document.head.appendChild(s2);
+})();
+
 let mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], hls = null, mpegtsPlayer = null;
 
 function setMode(m) {
@@ -169,8 +180,6 @@ async function selectItem(i) {
 
       epBox.style.display = 'block';
       let count = 0;
-
-      // Suporta tanto formato Objeto { "1": [...] } quanto Array direto
       const seasons = Array.isArray(data.episodes) ? { '1': data.episodes } : data.episodes;
 
       Object.keys(seasons).forEach(s => {
@@ -194,7 +203,6 @@ async function selectItem(i) {
 
       document.getElementById('p-desc').textContent = count > 0 ? `Selecione um episódio (${count} disponíveis):` : 'Nenhum episódio encontrado.';
     } catch (e) {
-      console.error(e);
       document.getElementById('p-desc').textContent = 'Erro ao carregar episódios: ' + e.message;
     }
   }
@@ -225,22 +233,20 @@ function play(url) {
       });
       hls.on(Hls.Events.ERROR, (event, data) => {
         if (data.fatal) {
-          // Tenta fallback para .ts caso o servidor bloqueie .m3u8 no proxy
-          const tsUrl = url.replace('.m3u8', '.ts');
-          playTsFallback(tsUrl);
+          playTsFallback(url.replace('.m3u8', '.ts'));
         }
       });
     } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
       v.src = url;
       v.play().catch(() => {});
     } else {
-      document.getElementById('p-desc').textContent = 'Biblioteca HLS não carregada no index.html.';
+      document.getElementById('p-desc').textContent = 'Aguarde o player carregar e clique novamente.';
     }
   } else {
     v.src = url;
     v.play().then(() => {
       document.getElementById('p-desc').textContent = 'Reproduzindo vídeo';
-    }).catch(err => {
+    }).catch(() => {
       document.getElementById('p-desc').textContent = 'Clique no play do player ou formato não suportado pelo navegador.';
     });
   }
@@ -256,9 +262,3 @@ function playTsFallback(tsUrl) {
     mpegtsPlayer.play();
     document.getElementById('p-desc').textContent = 'Reproduzindo ao vivo (TS)';
   } else {
-    document.getElementById('p-desc').textContent = 'Erro ao abrir canal (verifique redirecionamento no Console F12).';
-  }
-}
-
-function exitApp() {
-  stopPlayers();
