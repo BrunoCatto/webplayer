@@ -147,9 +147,9 @@
 
   <!-- Área de Login Xtream Codes -->
   <div class="xtream-login">
-    <input type="text" id="xtreamHost" placeholder="Servidor (ex: http://servidor.com:8080)">
-    <input type="text" id="xtreamUser" placeholder="Usuário">
-    <input type="password" id="xtreamPass" placeholder="Senha">
+    <input type="text" id="xtreamHost" placeholder="Servidor (ex: http://servidor.com:8080)" autocomplete="off">
+    <input type="text" id="xtreamUser" placeholder="Usuário" autocomplete="off">
+    <input type="password" id="xtreamPass" placeholder="Senha" autocomplete="off">
     <button type="button" id="btnXtreamLogin">Conectar Xtream</button>
     <div id="xtreamStatus"></div>
   </div>
@@ -183,11 +183,26 @@
   <!-- Seu script original -->
   <script src="core.js"></script>
 
-  <!-- Script de Xtream Codes + Abas + Organização em Pastas -->
+  <!-- Script de Xtream Codes + Abas + Organização em Pastas + Liberação de Teclado -->
   <script>
-    let currentM3UItems = []; // Guarda { group, type } de cada item na ordem da lista
-    let activeTab = 'live';   // Aba ativa padrão: 'live', 'movie' ou 'series'
+    let currentM3UItems = [];
+    let activeTab = 'live';
     let isOrganizing = false;
+
+    // 0. Impede que o core.js roube as teclas quando estiver digitando em qualquer campo de texto
+    function protectInputTyping(inputEl) {
+      if (!inputEl) return;
+      ['keydown', 'keyup', 'keypress'].forEach(evt => {
+        inputEl.addEventListener(evt, (e) => {
+          e.stopPropagation();
+        });
+      });
+    }
+
+    // Protege os 3 campos de login imediatamente
+    ['xtreamHost', 'xtreamUser', 'xtreamPass'].forEach(id => {
+      protectInputTyping(document.getElementById(id));
+    });
 
     // 1. Carrega login salvo anteriormente
     window.addEventListener('DOMContentLoaded', () => {
@@ -213,7 +228,6 @@
             const match = line.match(/group-title="([^"]*)"/i);
             const groupName = (match && match[1].trim()) ? match[1].trim() : 'Sem Categoria';
 
-            // Procura a linha da URL logo abaixo do #EXTINF
             let streamUrl = '';
             for (let j = i + 1; j < lines.length; j++) {
               const nextLine = lines[j].trim();
@@ -223,7 +237,6 @@
               }
             }
 
-            // Detecta o tipo pelo padrão de URL do Xtream Codes / M3U
             let contentType = 'live';
             if (streamUrl.includes('/movie/')) {
               contentType = 'movie';
@@ -253,7 +266,6 @@
     observer.observe(channelsContainer, { childList: true });
 
     function organizeIntoTabsAndFolders(channelElements) {
-      // Estrutura separada por tipo
       const groupedByType = {
         live: new Map(),
         movie: new Map(),
@@ -296,12 +308,13 @@
       });
       channelsContainer.appendChild(tabsBar);
 
-      // Cria campo de busca no topo
+      // Cria campo de busca no topo e protege a digitação
       const searchInput = document.createElement('input');
       searchInput.type = 'text';
       searchInput.id = 'channelSearchInput';
       searchInput.className = 'search-box';
       searchInput.placeholder = '🔍 Buscar na aba atual...';
+      protectInputTyping(searchInput);
       searchInput.addEventListener('input', (e) => filterChannels(e.target.value));
       channelsContainer.appendChild(searchInput);
 
@@ -310,11 +323,3 @@
         const tabContainer = document.createElement('div');
         tabContainer.className = 'tab-content';
         tabContainer.dataset.tabContent = typeKey;
-        tabContainer.style.display = activeTab === typeKey ? 'block' : 'none';
-
-        const foldersMap = groupedByType[typeKey];
-
-        if (foldersMap.size === 0) {
-          tabContainer.innerHTML = `<p style="text-align:center; color:#888; padding:20px;">Nenhum conteúdo encontrado nesta aba.</p>`;
-        } else {
-          foldersMap.forEach((items, groupName) => {
