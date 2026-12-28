@@ -4,326 +4,365 @@
   <meta charset="UTF-8">
   <title>IPTV WEB Player</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  
-  <!-- Biblioteca HLS.js oficial -->
+  <!-- Biblioteca HLS.js completa -->
   <script src="https://jsdelivr.net"></script>
-  
-  <!-- Seu CSS personalizado -->
-  <link rel="stylesheet" href="style.css">
-
   <style>
-    /* Barra de Login Xtream Codes */
-    .xtream-login {
-      background-color: rgba(17, 17, 17, 0.9);
-      padding: 12px;
-      text-align: center;
+    /* Reset e Estilos Base */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Arial, sans-serif;
+      color: #fff;
+      background-color: #000;
+      /* Imagem de fundo com película escura para leitura */
+      background-image: linear-gradient(rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.72)), url('fundo.jpg');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-attachment: fixed;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    header {
+      background-color: rgba(17, 17, 17, 0.88);
+      padding: 0.8rem 1rem;
       border-bottom: 1px solid #333;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    header img { height: 42px; }
+    header h1 { font-size: 1.4rem; letter-spacing: 0.5px; }
+
+    /* Painel de Conexão (Abas Xtream vs M3U) */
+    .connection-panel {
+      background-color: rgba(17, 17, 17, 0.9);
+      padding: 10px 15px;
+      border-bottom: 1px solid #333;
+      text-align: center;
+    }
+    .mode-switch {
+      display: inline-flex;
+      background: #222;
+      border-radius: 6px;
+      padding: 3px;
+      margin-bottom: 10px;
+      border: 1px solid #444;
+    }
+    .mode-btn {
+      padding: 6px 16px;
+      border: none;
+      background: transparent;
+      color: #aaa;
+      cursor: pointer;
+      font-weight: bold;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      transition: 0.2s;
+    }
+    .mode-btn.active {
+      background: #3498db;
+      color: #fff;
+    }
+
+    .login-row {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
       align-items: center;
       gap: 8px;
     }
-    .xtream-login input {
+    .login-row input[type="text"],
+    .login-row input[type="password"] {
       padding: 8px 12px;
       border: 1px solid #444;
-      background-color: #222;
+      background-color: #1e1e1e;
       color: #fff;
       border-radius: 4px;
-      font-size: 0.95rem;
-      min-width: 180px;
+      font-size: 0.9rem;
+      min-width: 190px;
     }
-    .xtream-login button {
-      padding: 8px 18px;
-      background-color: #3498db;
-      color: #fff;
+    .login-row input[type="file"] {
+      color: #ccc;
+      font-size: 0.9rem;
+    }
+    .btn-connect {
+      padding: 8px 20px;
+      background-color: #2ecc71;
+      color: #000;
       border: none;
       border-radius: 4px;
       cursor: pointer;
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       font-weight: bold;
       transition: background 0.2s;
     }
-    .xtream-login button:hover {
-      background-color: #2980b9;
-    }
-    #xtreamStatus {
-      width: 100%;
+    .btn-connect:hover { background-color: #27ae60; }
+
+    #statusBar {
       font-size: 0.85rem;
-      margin-top: 4px;
-      color: #aaa;
+      margin-top: 8px;
+      color: #bbb;
     }
 
-    /* Ajuste de altura do container principal */
+    /* Layout Principal: Player + Grade */
     .main-container {
-      height: calc(100vh - 290px);
+      display: flex;
+      flex: 1;
+      height: calc(100vh - 210px);
+      min-height: 450px;
     }
 
-    /* Abas Principais (TV, Filmes, Séries) */
+    .player-container {
+      flex: 3;
+      position: relative;
+      background-color: rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .player-container video {
+      width: 100%;
+      height: 100%;
+      background-color: #000;
+      outline: none;
+    }
+    .now-playing {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(0, 0, 0, 0.7);
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      color: #3498db;
+      pointer-events: none;
+      display: none;
+      z-index: 5;
+    }
+
+    /* Spinner de Carregamento */
+    .spinner-overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+    .spinner {
+      border: 6px solid #f3f3f3;
+      border-top: 6px solid #3498db;
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    /* Barra Lateral: Abas, Busca e Pastas */
+    .channel-list {
+      flex: 1.2;
+      min-width: 310px;
+      background-color: rgba(28, 28, 28, 0.9);
+      padding: 10px;
+      overflow-y: auto;
+      border-left: 1px solid #333;
+    }
+
     .category-tabs {
       display: flex;
       gap: 4px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       position: sticky;
       top: 0;
-      background-color: #222;
+      background-color: #1c1c1c;
       padding-bottom: 6px;
       z-index: 5;
     }
     .tab-btn {
       flex: 1;
-      padding: 10px 4px;
-      background-color: #151515;
+      padding: 9px 4px;
+      background-color: #141414;
       color: #ccc;
       border: 1px solid #383838;
       border-radius: 4px;
       cursor: pointer;
       font-weight: bold;
-      font-size: 0.82rem;
-      transition: all 0.2s;
-      text-align: center;
+      font-size: 0.8rem;
+      transition: 0.2s;
     }
-    .tab-btn:hover {
-      background-color: #2e2e2e;
-      color: #fff;
-    }
+    .tab-btn:hover { background-color: #2a2a2a; color: #fff; }
     .tab-btn.active {
       background-color: #3498db;
       color: #fff;
       border-color: #3498db;
     }
 
-    /* Campo de Busca */
     .search-box {
       width: 100%;
-      padding: 10px;
+      padding: 9px 12px;
       margin-bottom: 10px;
       background-color: #111;
       border: 1px solid #444;
       color: #fff;
       border-radius: 4px;
-      font-size: 0.95rem;
+      font-size: 0.9rem;
     }
 
-    /* Pastas (Categorias) */
     .folder-group {
       margin-bottom: 6px;
       border: 1px solid #383838;
       border-radius: 4px;
       overflow: hidden;
-      background-color: rgba(25, 25, 25, 0.9);
+      background-color: rgba(22, 22, 22, 0.95);
     }
     .folder-header {
-      background-color: #2c2c2c;
-      padding: 11px 12px;
+      background-color: #2a2a2a;
+      padding: 10px 12px;
       cursor: pointer;
       font-weight: bold;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
       user-select: none;
-      transition: background 0.2s;
     }
-    .folder-header:hover {
-      background-color: #3a3a3a;
-    }
+    .folder-header:hover { background-color: #363636; }
     .folder-badge {
       background-color: #3498db;
       color: #fff;
-      font-size: 0.75rem;
-      padding: 2px 8px;
-      border-radius: 12px;
-      margin-left: 8px;
-    }
-    .folder-content {
-      display: none;
-      padding-left: 6px;
-      background-color: rgba(18, 18, 18, 0.95);
-    }
-    .folder-group.open .folder-content {
-      display: block;
-    }
-    .folder-group.open .folder-icon {
-      transform: rotate(90deg);
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 10px;
     }
     .folder-icon {
       display: inline-block;
-      margin-right: 8px;
+      margin-right: 6px;
       transition: transform 0.2s;
+      font-size: 0.75rem;
     }
+    .folder-group.open .folder-icon { transform: rotate(90deg); }
+    .folder-content {
+      display: none;
+      padding-left: 6px;
+      background-color: #161616;
+    }
+    .folder-group.open .folder-content { display: block; }
 
-    /* Itens dentro das pastas */
     .channel {
+      padding: 9px 10px;
+      border-bottom: 1px solid #2b2b2b;
+      cursor: pointer;
       display: flex;
       align-items: center;
       gap: 10px;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
+      transition: background 0.15s;
     }
+    .channel:hover { background-color: #333; }
+    .channel.selected { background-color: #2980b9; font-weight: bold; }
     .channel img {
       width: 28px;
       height: 28px;
       object-fit: contain;
       border-radius: 3px;
       background: #000;
+      flex-shrink: 0;
+    }
+
+    footer {
+      background-color: rgba(17, 17, 17, 0.9);
+      padding: 8px;
+      text-align: center;
+      border-top: 1px solid #333;
+      font-size: 0.82rem;
+      color: #888;
+    }
+
+    @media (max-width: 768px) {
+      .main-container { flex-direction: column; height: auto; }
+      .player-container { height: 42vh; }
+      .channel-list { height: 50vh; min-width: 100%; border-left: none; border-top: 1px solid #333; }
     }
   </style>
 </head>
 <body>
+
   <header>
-    <img src="logo.png" alt="IPTV Logo" onerror="this.style.display='none'">
+    <img src="logo.png" alt="Logo" onerror="this.style.display='none'">
     <h1>IPTV WEB Player</h1>
   </header>
 
-  <!-- Área de Login Xtream Codes -->
-  <div class="xtream-login">
-    <input type="text" id="xtreamHost" placeholder="Servidor DNS (ex: http://servidor.com:8080)" autocomplete="off">
-    <input type="text" id="xtreamUser" placeholder="Usuário" autocomplete="off">
-    <input type="password" id="xtreamPass" placeholder="Senha" autocomplete="off">
-    <button type="button" id="btnXtreamLogin">Conectar Xtream</button>
-    <div id="xtreamStatus">Insira os dados do servidor ou carregue um arquivo .m3u abaixo.</div>
-  </div>
+  <section class="connection-panel">
+    <div class="mode-switch">
+      <button type="button" class="mode-btn active" id="modeXtreamBtn">Login Xtream Codes</button>
+      <button type="button" class="mode-btn" id="modeM3uBtn">Lista M3U (Link ou Arquivo)</button>
+    </div>
 
-  <!-- Área de upload local .m3u -->
-  <div class="file-input">
-    <p>Carregar lista local (.m3u / .m3u8):</p>
-    <input type="file" id="m3uFile" accept=".m3u, .m3u8">
-  </div>
+    <!-- Formulário Xtream Codes -->
+    <div class="login-row" id="xtreamForm">
+      <input type="text" id="xtreamHost" placeholder="Servidor DNS (ex: http://servidor.com:8080)">
+      <input type="text" id="xtreamUser" placeholder="Usuário">
+      <input type="password" id="xtreamPass" placeholder="Senha">
+      <button type="button" class="btn-connect" id="btnConnectXtream">Conectar</button>
+    </div>
 
-  <div class="main-container">
-    <!-- Player -->
+    <!-- Formulário M3U -->
+    <div class="login-row" id="m3uForm" style="display: none;">
+      <input type="text" id="m3uUrlInput" placeholder="Cole o link .m3u / .m3u8 aqui">
+      <button type="button" class="btn-connect" id="btnLoadM3uUrl">Carregar Link</button>
+      <span style="color:#666;">|</span>
+      <input type="file" id="m3uFileInput" accept=".m3u,.m3u8">
+    </div>
+
+    <div id="statusBar">Pronto para conectar.</div>
+  </section>
+
+  <main class="main-container">
     <div class="player-container">
+      <div class="now-playing" id="nowPlayingBadge"></div>
       <div class="spinner-overlay" id="spinner">
         <div class="spinner"></div>
       </div>
       <video id="videoPlayer" controls playsinline></video>
     </div>
 
-    <!-- Lista de Canais / Abas / Pastas -->
-    <aside class="channel-list" id="channelList">
+    <aside class="channel-list">
       <div id="channelsContainer">
-        <p style="text-align:center; color:#888; padding:20px;">Nenhum canal carregado.</p>
+        <p style="text-align:center; color:#777; padding:30px 10px;">
+          Conecte sua conta Xtream Codes ou carregue uma lista M3U acima.
+        </p>
       </div>
     </aside>
-  </div>
+  </main>
 
   <footer>
-    © 2026 IPTV WEB Player | All Rights Reserved.
+    IPTV WEB Player &copy; 2026
   </footer>
 
   <script>
     const videoPlayer = document.getElementById('videoPlayer');
     const spinner = document.getElementById('spinner');
+    const statusBar = document.getElementById('statusBar');
     const channelsContainer = document.getElementById('channelsContainer');
-    const statusEl = document.getElementById('xtreamStatus');
-    
-    let hlsInstance = null;
+    const nowPlayingBadge = document.getElementById('nowPlayingBadge');
+
+    let hls = null;
     let activeTab = 'live';
-    let parsedData = { live: new Map(), movie: new Map(), series: new Map() };
-    let itemCounts = { live: 0, movie: 0, series: 0 };
+    let catalog = { live: new Map(), movie: new Map(), series: new Map() };
+    let counts = { live: 0, movie: 0, series: 0 };
 
-    // 1. Carrega credenciais salvas e ativa tecla Enter no login
-    window.addEventListener('DOMContentLoaded', () => {
-      document.getElementById('xtreamHost').value = localStorage.getItem('iptv_host') || '';
-      document.getElementById('xtreamUser').value = localStorage.getItem('iptv_user') || '';
-      document.getElementById('xtreamPass').value = localStorage.getItem('iptv_pass') || '';
+    // Alternar abas de conexão (Xtream vs M3U)
+    document.getElementById('modeXtreamBtn').onclick = function() {
+      this.classList.add('active');
+      document.getElementById('modeM3uBtn').classList.remove('active');
+      document.getElementById('xtreamForm').style.display = 'flex';
 
-      ['xtreamHost', 'xtreamUser', 'xtreamPass'].forEach(id => {
-        document.getElementById(id).addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            document.getElementById('btnXtreamLogin').click();
-          }
-        });
-      });
-    });
-
-    // 2. Leitura de arquivo .m3u local
-    document.getElementById('m3uFile').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-
-      spinner.style.display = 'flex';
-      statusEl.style.color = '#3498db';
-      statusEl.textContent = 'Processando lista local...';
-
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        processM3U(event.target.result);
-        spinner.style.display = 'none';
-        statusEl.style.color = '#2ecc71';
-        statusEl.textContent = 'Lista local carregada com sucesso!';
-      };
-      reader.readAsText(file);
-    });
-
-    // 3. Conexão Xtream Codes (Validação API + Download com Fallback CORS)
-    async function fetchWithFallback(targetUrl) {
-      try {
-        const res = await fetch(targetUrl);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return await res.text();
-      } catch (err) {
-        statusEl.textContent = 'Conexão direta bloqueada pelo navegador. Usando túnel CORS...';
-        const proxyUrl = 'https://allorigins.win' + encodeURIComponent(targetUrl);
-        const proxyRes = await fetch(proxyUrl);
-        if (!proxyRes.ok) throw new Error('Proxy HTTP ' + proxyRes.status);
-        return await proxyRes.text();
-      }
-    }
-
-    document.getElementById('btnXtreamLogin').addEventListener('click', async () => {
-      let host = document.getElementById('xtreamHost').value.trim();
-      const user = document.getElementById('xtreamUser').value.trim();
-      const pass = document.getElementById('xtreamPass').value.trim();
-
-      if (!host || !user || !pass) {
-        statusEl.style.color = '#e74c3c';
-        statusEl.textContent = 'Preencha Servidor DNS, Usuário e Senha.';
-        return;
-      }
-
-      if (!host.startsWith('http://') && !host.startsWith('https://')) {
-        host = 'http://' + host;
-      }
-
-      try {
-        const u = new URL(host);
-        host = u.protocol + '//' + u.host;
-      } catch (e) {
-        while (host.endsWith('/')) host = host.slice(0, -1);
-      }
-
-      localStorage.setItem('iptv_host', host);
-      localStorage.setItem('iptv_user', user);
-      localStorage.setItem('iptv_pass', pass);
-
-      const apiUrl = `${host}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`;
-      const m3uUrl = `${host}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=m3u8`;
-
-      statusEl.style.color = '#3498db';
-      statusEl.textContent = 'Autenticando no servidor...';
-      spinner.style.display = 'flex';
-
-      try {
-        const authRaw = await fetchWithFallback(apiUrl);
-        let authJson;
-        try {
-          authJson = JSON.parse(authRaw);
-        } catch (e) {
-          throw new Error('Servidor não retornou resposta válida da API Xtream.');
-        }
-
-        if (!authJson.user_info || authJson.user_info.auth !== 1) {
-          throw new Error('Usuário ou senha inválidos, ou conta expirada.');
-        }
-
-        statusEl.textContent = `Conta ${authJson.user_info.status}! Baixando grade de canais...`;
-        const m3uText = await fetchWithFallback(m3uUrl);
-
-        if (!m3uText.includes('#EXTM3U')) {
-          throw new Error('A grade retornou vazia.');
-        }
-
-        processM3U(m3uText);
-        statusEl.style.color = '#2ecc71';
-        statusEl.textContent = `Conectado! (${itemCounts.live} TV, ${itemCounts.movie} Filmes, ${itemCounts.series} Séries)`;
+      
