@@ -125,7 +125,6 @@ function doSearch() {
   const q = document.getElementById('search').value.toLowerCase();
   drawItems(items.filter(i => (i.name || '').toLowerCase().includes(q)).slice(0, 100));
 }
-
 function drawItems(list) {
   const g = document.getElementById('grid');
   g.innerHTML = '';
@@ -196,7 +195,6 @@ function play(url, isLiveTs) {
   stopPlayer();
   document.getElementById('p-desc').textContent = 'Carregando transmissão...';
 
-  // Converte caminho relativo (/api/...) em URL absoluta para o worker do mpegts.js funcionar
   const fullUrl = url.startsWith('/') ? window.location.origin + url : url;
 
   if (isLiveTs || fullUrl.includes('.ts')) {
@@ -222,7 +220,7 @@ function play(url, isLiveTs) {
     v.play().then(() => {
       document.getElementById('p-desc').textContent = 'Reproduzindo vídeo';
     }).catch(() => {
-      document.getElementById('p-desc').textContent = 'Clique no play ou formato de vídeo incompatível.';
+      document.getElementById('p-desc').textContent = 'Clique no play ou formato incompatível.';
     });
   }
 }
