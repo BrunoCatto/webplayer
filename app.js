@@ -1,4 +1,4 @@
-let mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], hls = null;
+let mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], hls = null, mpegtsPlayer = null;
 
 function setMode(m) {
   mode = m;
@@ -143,50 +143,122 @@ async function selectItem(i) {
   document.getElementById('p-title').textContent = i.name;
   const epBox = document.getElementById('ep-list');
   epBox.style.display = 'none';
+  epBox.innerHTML = '';
+
   if (mode === 'm3u') return play(i.direct_url);
-  if (tab === 'live') return play(`${cfg.url}/live/${cfg.user}/${cfg.pass}/${i.stream_id}.m3u8`);
-  if (tab === 'vod') return play(`${cfg.url}/movie/${cfg.user}/${cfg.pass}/${i.stream_id}.${i.container_extension || 'mp4'}`);
+
+  if (tab === 'live') {
+    return play(`${cfg.url}/live/${cfg.user}/${cfg.pass}/${i.stream_id}.m3u8`);
+  }
+
+  if (tab === 'vod') {
+    const ext = i.container_extension || 'mp4';
+    return play(`${cfg.url}/movie/${cfg.user}/${cfg.pass}/${i.stream_id}.${ext}`);
+  }
+
   if (tab === 'series') {
     document.getElementById('p-desc').textContent = 'Buscando episódios...';
-    const res = await fetch(`${cfg.url}/player_api.php?username=${cfg.user}&password=${cfg.pass}&action=get_series_info&series_id=${i.series_id}`);
-    const data = await res.json();
-    epBox.innerHTML = '';
-    epBox.style.display = 'block';
-    Object.keys(data.episodes || {}).forEach(s => {
-      data.episodes[s].forEach(ep => {
-        const b = document.createElement('button');
-        b.className = 'ep';
-        b.textContent = `T${s} E${ep.episode_num} - ${ep.title || 'Episódio'}`;
-        b.onclick = () => play(`${cfg.url}/series/${cfg.user}/${cfg.pass}/${ep.id}.${ep.container_extension || 'mp4'}`);
-        epBox.appendChild(b);
+    try {
+      const res = await fetch(`${cfg.url}/player_api.php?username=${encodeURIComponent(cfg.user)}&password=${encodeURIComponent(cfg.pass)}&action=get_series_info&series_id=${i.series_id}`);
+      const data = await res.json();
+
+      if (!data.episodes || Object.keys(data.episodes).length === 0) {
+        document.getElementById('p-desc').textContent = 'Nenhum episódio cadastrado para esta série.';
+        return;
+      }
+
+      epBox.style.display = 'block';
+      let count = 0;
+
+      // Suporta tanto formato Objeto { "1": [...] } quanto Array direto
+      const seasons = Array.isArray(data.episodes) ? { '1': data.episodes } : data.episodes;
+
+      Object.keys(seasons).forEach(s => {
+        const epArray = seasons[s];
+        if (Array.isArray(epArray)) {
+          epArray.forEach(ep => {
+            count++;
+            const b = document.createElement('button');
+            b.className = 'ep';
+            const epNum = ep.episode_num || count;
+            b.textContent = `T${s} E${epNum} - ${ep.title || 'Episódio ' + epNum}`;
+            b.onclick = () => {
+              const ext = ep.container_extension || 'mp4';
+              document.getElementById('p-title').textContent = `${i.name} - T${s}E${epNum}`;
+              play(`${cfg.url}/series/${cfg.user}/${cfg.pass}/${ep.id}.${ext}`);
+            };
+            epBox.appendChild(b);
+          });
+        }
       });
-    });
-    document.getElementById('p-desc').textContent = 'Selecione um episódio:';
+
+      document.getElementById('p-desc').textContent = count > 0 ? `Selecione um episódio (${count} disponíveis):` : 'Nenhum episódio encontrado.';
+    } catch (e) {
+      console.error(e);
+      document.getElementById('p-desc').textContent = 'Erro ao carregar episódios: ' + e.message;
+    }
   }
+}
+
+function stopPlayers() {
+  const v = document.getElementById('vid');
+  if (hls) { hls.destroy(); hls = null; }
+  if (mpegtsPlayer) { mpegtsPlayer.destroy(); mpegtsPlayer = null; }
+  v.pause();
+  v.removeAttribute('src');
+  v.load();
 }
 
 function play(url) {
   const v = document.getElementById('vid');
-  document.getElementById('p-desc').textContent = 'Carregando vídeo...';
-  if (hls) { hls.destroy(); hls = null; }
-  if (url.includes('.m3u8') && typeof Hls !== 'undefined' && Hls.isSupported()) {
-    hls = new Hls();
-    hls.loadSource(url);
-    hls.attachMedia(v);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      v.play();
-      document.getElementById('p-desc').textContent = 'Ao vivo';
-    });
+  stopPlayers();
+  document.getElementById('p-desc').textContent = 'Carregando transmissão...';
+
+  if (url.includes('.m3u8')) {
+    if (typeof Hls !== 'undefined' && Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true });
+      hls.loadSource(url);
+      hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        v.play().catch(() => {});
+        document.getElementById('p-desc').textContent = 'Reproduzindo ao vivo (HLS)';
+      });
+      hls.on(Hls.Events.ERROR, (event, data) => {
+        if (data.fatal) {
+          // Tenta fallback para .ts caso o servidor bloqueie .m3u8 no proxy
+          const tsUrl = url.replace('.m3u8', '.ts');
+          playTsFallback(tsUrl);
+        }
+      });
+    } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+      v.src = url;
+      v.play().catch(() => {});
+    } else {
+      document.getElementById('p-desc').textContent = 'Biblioteca HLS não carregada no index.html.';
+    }
   } else {
     v.src = url;
-    v.play().catch(() => {});
-    document.getElementById('p-desc').textContent = 'Reproduzindo';
+    v.play().then(() => {
+      document.getElementById('p-desc').textContent = 'Reproduzindo vídeo';
+    }).catch(err => {
+      document.getElementById('p-desc').textContent = 'Clique no play do player ou formato não suportado pelo navegador.';
+    });
+  }
+}
+
+function playTsFallback(tsUrl) {
+  const v = document.getElementById('vid');
+  if (typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
+    stopPlayers();
+    mpegtsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: tsUrl });
+    mpegtsPlayer.attachMediaElement(v);
+    mpegtsPlayer.load();
+    mpegtsPlayer.play();
+    document.getElementById('p-desc').textContent = 'Reproduzindo ao vivo (TS)';
+  } else {
+    document.getElementById('p-desc').textContent = 'Erro ao abrir canal (verifique redirecionamento no Console F12).';
   }
 }
 
 function exitApp() {
-  if (hls) hls.destroy();
-  document.getElementById('vid').pause();
-  document.getElementById('app-screen').style.display = 'none';
-  document.getElementById('login-screen').style.display = 'flex';
-}
+  stopPlayers();
