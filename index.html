@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <title>IPTV WEB Player</title>
@@ -8,6 +8,52 @@
   <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
   <!-- Custom CSS -->
   <link rel="stylesheet" href="style.css">
+  <style>
+    /* Estilos extras para o Login Xtream Codes combinando com seu tema */
+    .xtream-login {
+      background-color: rgba(17, 17, 17, 0.85);
+      padding: 10px;
+      text-align: center;
+      border-bottom: 1px solid #333;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+    }
+    .xtream-login input {
+      padding: 8px 12px;
+      border: 1px solid #444;
+      background-color: #222;
+      color: #fff;
+      border-radius: 4px;
+      font-size: 0.95rem;
+    }
+    .xtream-login button {
+      padding: 8px 16px;
+      background-color: #3498db;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.95rem;
+      font-weight: bold;
+      transition: background 0.2s;
+    }
+    .xtream-login button:hover {
+      background-color: #2980b9;
+    }
+    #xtreamStatus {
+      width: 100%;
+      font-size: 0.85rem;
+      margin-top: 4px;
+      color: #aaa;
+    }
+    /* Ajuste na altura do container principal para acomodar a barra de login */
+    .main-container {
+      height: calc(100vh - 300px);
+    }
+  </style>
 </head>
 <body>
   <header>
@@ -15,11 +61,22 @@
     <img src="logo.png" alt="IPTV Logo">
     <h1>IPTV WEB Player</h1>
   </header>
-  <div class="file-input">
-    <p>Upload the .m3u or .m3u8 file of your IPTV channels:</p>
-    <input type="file" id="m3uFile" accept=".m3u, .m3u8">
-    <p>(You can interact with the player using mouse, touch, keyboard, gamepad, or remote control).</p>
+
+  <!-- Área de Login Xtream Codes -->
+  <div class="xtream-login">
+    <input type="text" id="xtreamHost" placeholder="Servidor (ex: http://servidor.com:8080)">
+    <input type="text" id="xtreamUser" placeholder="Usuário">
+    <input type="password" id="xtreamPass" placeholder="Senha">
+    <button type="button" id="btnXtreamLogin">Conectar Xtream</button>
+    <div id="xtreamStatus"></div>
   </div>
+
+  <!-- Área original de upload de arquivo .m3u -->
+  <div class="file-input">
+    <p>Ou carregue o arquivo .m3u / .m3u8 localmente:</p>
+    <input type="file" id="m3uFile" accept=".m3u, .m3u8">
+  </div>
+
   <div class="main-container">
     <!-- Player area -->
     <div class="player-container">
@@ -35,9 +92,70 @@
       </div>
     </aside>
   </div>
+
   <footer>
     © 2025 IPTV WEB Player | By Bocaletto Luca | GPLv3 | All Rights Reserved.
   </footer>
+
+  <!-- Seu script original -->
   <script src="core.js"></script>
+
+  <!-- Script de integração Xtream Codes -->
+  <script>
+    document.getElementById('btnXtreamLogin').addEventListener('click', async () => {
+      let host = document.getElementById('xtreamHost').value.trim();
+      const user = document.getElementById('xtreamUser').value.trim();
+      const pass = document.getElementById('xtreamPass').value.trim();
+      const statusEl = document.getElementById('xtreamStatus');
+      const spinner = document.getElementById('spinner');
+
+      if (!host || !user || !pass) {
+        statusEl.style.color = '#e74c3c';
+        statusEl.textContent = 'Por favor, preencha Servidor, Usuário e Senha.';
+        return;
+      }
+
+      // Garante que o endereço tenha http:// e não termine com barra /
+      if (!host.startsWith('http://') && !host.startsWith('https://')) {
+        host = 'http://' + host;
+      }
+      host = host.replace(/\/$/, '');
+
+      // URL padrão da API Xtream Codes para baixar a lista em formato M3U Plus (HLS)
+      const m3uUrl = `${host}/get.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&type=m3u_plus&output=m3u8`;
+
+      statusEl.style.color = '#3498db';
+      statusEl.textContent = 'Conectando ao servidor e baixando canais...';
+      if (spinner) spinner.style.display = 'flex';
+
+      try {
+        const response = await fetch(m3uUrl);
+        if (!response.ok) throw new Error('Falha na resposta do servidor.');
+        
+        const m3uContent = await response.text();
+        if (!m3uContent.includes('#EXTM3U')) {
+          throw new Error('Usuário/Senha inválidos ou lista vazia.');
+        }
+
+        // Cria um arquivo virtual e injeta no seu input #m3uFile para o core.js ler automaticamente
+        const file = new File([m3uContent], 'xtream_playlist.m3u', { type: 'audio/x-mpegurl' });
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(file);
+
+        const fileInput = document.getElementById('m3uFile');
+        fileInput.files = dataTransfer.files;
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+        statusEl.style.color = '#2ecc71';
+        statusEl.textContent = 'Conectado com sucesso! Lista carregada.';
+      } catch (error) {
+        console.error(error);
+        statusEl.style.color = '#e74c3c';
+        statusEl.textContent = 'Erro ao conectar: Verifique os dados ou se o servidor bloqueia CORS no navegador.';
+      } finally {
+        if (spinner) spinner.style.display = 'none';
+      }
+    });
+  </script>
 </body>
 </html>
