@@ -141,6 +141,7 @@
 
     .error-text {
       color: var(--danger) !important;
+      font-weight: 600;
     }
 
     #app-screen {
@@ -337,33 +338,15 @@
       cursor: pointer;
       font-size: 13px;
     }
-
-    @media (max-width: 1024px) {
-      .main-container {
-        grid-template-columns: 180px 1fr;
-        grid-template-rows: 260px 1fr;
-      }
-      .player-panel {
-        grid-column: 1 / -1;
-        grid-row: 1;
-        flex-direction: row;
-        gap: 20px;
-        border-left: none;
-        border-bottom: 1px solid var(--border);
-      }
-      video {
-        width: 340px;
-      }
-    }
   </style>
 </head>
 <body>
 
-  <!-- TELA DE LOGIN -->
+  <!-- TELA DE LOGIN SEM TAG FORM -->
   <div id="login-screen">
     <div class="login-card">
       <div class="login-header">
-        <h1>IPTV <span>WEB PLAYER</span></h1>
+        <h1>IPTV <span>WEB PLAYER V2</span></h1>
       </div>
 
       <div class="mode-switch">
@@ -371,29 +354,29 @@
         <button type="button" class="mode-btn" id="btn-mode-m3u" onclick="setMode('m3u')">Lista M3U</button>
       </div>
 
-      <form id="form-xtream" onsubmit="connectXtream(event)">
+      <div id="box-xtream">
         <div class="form-group">
           <label>DNS / Servidor (ex: https://brviper.com)</label>
-          <input type="url" id="xtream-url" placeholder="https://..." required>
+          <input type="text" id="xtream-url" placeholder="https://...">
         </div>
         <div class="form-group">
           <label>Usuário</label>
-          <input type="text" id="xtream-user" placeholder="Digite seu usuário" required>
+          <input type="text" id="xtream-user" placeholder="Digite seu usuário">
         </div>
         <div class="form-group">
           <label>Senha</label>
-          <input type="password" id="xtream-pass" placeholder="Digite sua senha" required>
+          <input type="password" id="xtream-pass" placeholder="Digite sua senha">
         </div>
-        <button type="submit" class="btn-submit">Conectar</button>
-      </form>
+        <button type="button" class="btn-submit" onclick="connectXtream()">Conectar</button>
+      </div>
 
-      <form id="form-m3u" style="display: none;" onsubmit="connectM3U(event)">
+      <div id="box-m3u" style="display: none;">
         <div class="form-group">
           <label>Link da Lista M3U / M3U8</label>
-          <input type="url" id="m3u-url" placeholder="https://.../get.php?username=..." required>
+          <input type="text" id="m3u-url" placeholder="https://.../get.php?username=...">
         </div>
-        <button type="submit" class="btn-submit">Carregar Lista M3U</button>
-      </form>
+        <button type="button" class="btn-submit" onclick="connectM3U()">Carregar Lista M3U</button>
+      </div>
 
       <div id="status-msg">Pronto para conectar.</div>
     </div>
@@ -420,3 +403,18 @@
       <section class="player-panel">
         <video id="video-player" controls playsinline></video>
         <div class="now-playing">
+          <h3 id="player-title">Selecione um conteúdo</h3>
+          <p id="player-info">Escolha uma categoria e clique para assistir.</p>
+        </div>
+        <div id="episodes-box"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    var currentMode = 'xtream';
+    var currentTab = 'live';
+    var xtreamConfig = { url: '', user: '', pass: '' };
+    var allItems = [];
+    var m3uItems = [];
+    var hlsInstance = null;
