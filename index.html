@@ -5,7 +5,7 @@
   <title>IPTV WEB Player</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   
-  <!-- ESCUDO DE TECLADO: Carrega ANTES do core.js para liberar P, M e todas as teclas nos inputs -->
+  <!-- ESCUDO DE TECLADO: Libera P, M e todas as teclas nos inputs -->
   <script>
     ['keydown', 'keyup', 'keypress'].forEach(eventType => {
       window.addEventListener(eventType, function(e) {
@@ -13,7 +13,7 @@
         if (tag === 'INPUT' || tag === 'TEXTAREA') {
           e.stopImmediatePropagation();
         }
-      }, true); // O 'true' garante prioridade máxima antes de qualquer outro script
+      }, true);
     });
   </script>
 
@@ -202,11 +202,19 @@
     let activeTab = 'live';
     let isOrganizing = false;
 
-    // 1. Carrega login salvo anteriormente
+    // 1. Carrega login salvo anteriormente e permite confirmar com Enter
     window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('xtreamHost').value = localStorage.getItem('iptv_host') || '';
       document.getElementById('xtreamUser').value = localStorage.getItem('iptv_user') || '';
       document.getElementById('xtreamPass').value = localStorage.getItem('iptv_pass') || '';
+
+      ['xtreamHost', 'xtreamUser', 'xtreamPass'].forEach(id => {
+        document.getElementById(id).addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            document.getElementById('btnXtreamLogin').click();
+          }
+        });
+      });
     });
 
     // 2. Extrai categoria (group-title) e tipo (TV, Filme ou Série) pela URL do stream
@@ -318,9 +326,3 @@
       // Cria os containers de cada aba
       ['live', 'movie', 'series'].forEach(typeKey => {
         const tabContainer = document.createElement('div');
-        tabContainer.className = 'tab-content';
-        tabContainer.dataset.tabContent = typeKey;
-        tabContainer.style.display = activeTab === typeKey ? 'block' : 'none';
-
-        const foldersMap = groupedByType[typeKey];
-
