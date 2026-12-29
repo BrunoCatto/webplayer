@@ -3,7 +3,6 @@ var currentTab = 'live';
 var session = { dns: '', user: '', pass: '' };
 var currentItems = [];
 var m3uCache = [];
-var hlsPlayer = null;
 var tsPlayer = null;
 
 window.onload = function() {
@@ -55,7 +54,7 @@ async function loginXtream() {
     document.getElementById('app-screen').style.display = 'flex';
     loadXtreamTab('live');
   } catch (e) {
-    setLoginStatus('Servidor não compatível com Web Player direto (CORS ou HTTP).', true);
+    setLoginStatus('Este servidor bloqueia conexão direta via navegador (CORS/HTTP).', true);
   }
 }
 
@@ -219,7 +218,6 @@ async function openMedia(item) {
 
 function stopPlayers() {
   var v = document.getElementById('video-el');
-  if (hlsPlayer) { hlsPlayer.destroy(); hlsPlayer = null; }
   if (tsPlayer) { tsPlayer.destroy(); tsPlayer = null; }
   v.pause();
   v.removeAttribute('src');
@@ -236,8 +234,10 @@ function playStream(streamUrl, isLive) {
     tsPlayer.attachMediaElement(v);
     tsPlayer.load();
     tsPlayer.play();
-    document.getElementById('now-status').textContent = 'Reproduzindo ao vivo (TS)';
+    document.getElementById('now-status').textContent = 'Reproduzindo ao vivo';
     tsPlayer.on(mpegts.Events.ERROR, function() {
-      // Fallback automático para .m3u8 se o servidor bloquear .ts no navegador
-      playHlsFallback(streamUrl.replace('.ts', '.m3u8'));
+      document.getElementById('now-status').textContent = 'Canal bloqueado pelo servidor (CORS/HTTP).';
     });
+  } else {
+    v.src = streamUrl;
+    v.play().then(function() { document.getElementById('now-status').textContent = 'Reproduzindo'; })
