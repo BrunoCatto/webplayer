@@ -1,8 +1,24 @@
-const app = { mode: 'xt', url: '', user: '', pass: '', tab: 'live', cat: 'all', cats: {}, items: {}, stream: '' };
+const app = { mode: 'xt', url: '', user: '', pass: '', tab: 'live', cat: 'all', cats: {}, items: {}, stream: '', useProxy: true };
 let hls = null, ts = null;
 
 const $ = id => document.getElementById(id);
-const proxy = u => '/.netlify/functions/proxy?url=' + encodeURIComponent(u);
+
+async function smartFetch(targetUrl) {
+  if (!app.useProxy) {
+    return fetch(targetUrl);
+  }
+  try {
+    const res = await fetch('/.netlify/functions/proxy?url=' + encodeURIComponent(targetUrl));
+    if (res.status === 502 || res.status === 504) {
+      app.useProxy = false;
+      return fetch(targetUrl);
+    }
+    return res;
+  } catch {
+    app.useProxy = false;
+    return fetch(targetUrl);
+  }
+}
 
 $('t-xt').onclick = () => { $('t-xt').classList.add('active'); $('t-m3u').classList.remove('active'); $('f-xt').classList.remove('hidden'); $('f-m3u').classList.add('hidden'); };
 $('t-m3u').onclick = () => { $('t-m3u').classList.add('active'); $('t-xt').classList.remove('active'); $('f-m3u').classList.remove('hidden'); $('f-xt').classList.add('hidden'); };
@@ -12,26 +28,33 @@ $('f-xt').onsubmit = async e => {
   $('err').classList.add('hidden');
   $('btn-xt').disabled = true;
   $('btn-xt').textContent = 'Conectando...';
+
   let dns = $('xt-url').value.trim().replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(dns)) dns = 'http://' + dns;
-  app.url = dns; app.user = $('xt-user').value.trim(); app.pass = $('xt-pass').value.trim(); app.mode = 'xt';
+  app.url = dns;
+  app.user = $('xt-user').value.trim();
+  app.pass = $('xt-pass').value.trim();
+  app.mode = 'xt';
+  app.useProxy = true;
 
   try {
     const api = `${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}`;
-    const res = await fetch(proxy(api));
+    const res = await smartFetch(api);
     const txt = await res.text();
-    if (!res.ok) throw new Error(`Erro ${res.status}: ${txt.slice(0, 100)}`);
-    const data = JSON.parse(txt);
+    if (!res.ok) throw new Error(`Servidor retornou erro ${res.status}: ${txt.slice(0, 100)}`);
+
+    let data;
+    try { data = JSON.parse(txt); } catch { throw new Error('O servidor IPTV não respondeu corretamente (timeout ou DNS incorreto).'); }
     if (!data.user_info || Number(data.user_info.auth) !== 1) throw new Error('Usuário ou senha inválidos.');
 
     $('btn-xt').textContent = 'Carregando listas...';
     const [lc, vc, sc, ls, vs, ss] = await Promise.all([
-      fetch(proxy(`${api}&action=get_live_categories`)).then(r => r.json()).catch(() => []),
-      fetch(proxy(`${api}&action=get_vod_categories`)).then(r => r.json()).catch(() => []),
-      fetch(proxy(`${api}&action=get_series_categories`)).then(r => r.json()).catch(() => []),
-      fetch(proxy(`${api}&action=get_live_streams`)).then(r => r.json()).catch(() => []),
-      fetch(proxy(`${api}&action=get_vod_streams`)).then(r => r.json()).catch(() => []),
-      fetch(proxy(`${api}&action=get_series`)).then(r => r.json()).catch(() => [])
+      smartFetch(`${api}&action=get_live_categories`).then(r => r.json()).catch(() => []),
+      smartFetch(`${api}&action=get_vod_categories`).then(r => r.json()).catch(() => []),
+      smartFetch(`${api}&action=get_series_categories`).then(r => r.json()).catch(() => []),
+      smartFetch(`${api}&action=get_live_streams`).then(r => r.json()).catch(() => []),
+      smartFetch(`${api}&action=get_vod_streams`).then(r => r.json()).catch(() => []),
+      smartFetch(`${api}&action=get_series`).then(r => r.json()).catch(() => [])
     ]);
     app.cats = { live: lc || [], movies: vc || [], series: sc || [] };
     app.items = { live: ls || [], movies: vs || [], series: ss || [] };
@@ -49,9 +72,12 @@ $('f-m3u').onsubmit = async e => {
   e.preventDefault();
   $('err').classList.add('hidden');
   $('btn-m3u').disabled = true;
+  $('btn-m3u').textContent = 'Baixando...';
   app.mode = 'm3u';
+  app.useProxy = true;
+
   try {
-    const res = await fetch(proxy($('m3u-url').value.trim()));
+    const res = await smartFetch($('m3u-url').value.trim());
     const txt = await res.text();
     if (!res.ok) throw new Error(`Erro ${res.status}`);
     const sets = { live: new Set(), movies: new Set(), series: new Set() };
@@ -79,6 +105,7 @@ $('f-m3u').onsubmit = async e => {
     $('err').classList.remove('hidden');
   } finally {
     $('btn-m3u').disabled = false;
+    $('btn-m3u').textContent = 'Carregar M3U';
   }
 };
 
@@ -141,7 +168,7 @@ async function openItem(item) {
     $('eps').classList.remove('hidden');
     $('eps').innerHTML = 'Carregando...';
     $('modal').classList.remove('hidden');
-    const data = await fetch(proxy(`${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${item.series_id}`)).then(r => r.json()).catch(() => ({}));
+    const data = await smartFetch(`${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${item.series_id}`).then(r => r.json()).catch(() => ({}));
     $('eps').innerHTML = '';
     Object.keys(data.episodes || {}).forEach(s => {
       data.episodes[s].forEach(ep => {
