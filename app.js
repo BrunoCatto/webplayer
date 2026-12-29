@@ -21,10 +21,10 @@ $('t-m3u').onclick = () => {
 
 function explainNetworkError(targetUrl, err) {
   if (location.protocol === 'https:' && targetUrl.startsWith('http://')) {
-    return 'Bloqueio de Segurança do Navegador: Este site usa HTTPS, mas o servidor IPTV informado usa HTTP comum. Use o endereço HTTPS do servidor (ex: https://...) ou utilize um aplicativo nativo (VLC / IPTV Smarters).';
+    return 'Bloqueio de Segurança: Este site usa HTTPS, mas o servidor IPTV informado usa HTTP comum. Use o endereço HTTPS do servidor.';
   }
   if (err.name === 'TypeError') {
-    return 'O servidor IPTV recusou a conexão direta pelo navegador (política CORS ou servidor offline). Para evitar riscos à sua conta, este player não usa proxies intermediários.';
+    return 'O servidor IPTV recusou a conexão direta pelo navegador (política CORS ou servidor offline).';
   }
   return err.message;
 }
@@ -199,9 +199,10 @@ async function openItem(item) {
   $('vid').classList.remove('hidden');
 
   if (app.tab === 'series' && app.mode === 'xt' && item.series_id) {
+    stopVid();
     $('vid').classList.add('hidden');
     $('eps').classList.remove('hidden');
-    $('eps').innerHTML = 'Carregando episódios...';
+    $('eps').innerHTML = '<p style="color:#94a3b8;">Carregando episódios...</p>';
     $('modal').classList.remove('hidden');
 
     const data = await fetch(`${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${item.series_id}`).then(r => r.json()).catch(() => ({}));
@@ -215,6 +216,10 @@ async function openItem(item) {
         $('eps').appendChild(b);
       });
     });
+
+    if (!$('eps').children.length) {
+      $('eps').innerHTML = '<p style="color:#94a3b8;">Nenhum episódio encontrado.</p>';
+    }
     return;
   }
 
@@ -230,7 +235,10 @@ async function openItem(item) {
 function play(u, title) {
   app.stream = u;
   const eng = $('engine').value;
-  if (eng !== 'internal') return extPlay(eng);
+  if (eng !== 'internal') {
+    extPlay(eng);
+    return;
+  }
 
   $('m-title').textContent = title;
   $('vid').classList.remove('hidden');
@@ -257,16 +265,19 @@ function play(u, title) {
 function extPlay(t) {
   const u = app.stream;
   if (!u) return;
-  if (t === 'copy') { navigator.clipboard.writeText(u); alert('Link copiado!'); }
-  else if (t === 'vlc') location.href = `vlc://${u}`;
-  else if (t === 'mx') location.href = `intent:${u}#Intent;package=com.mxtech.videoplayer.ad;end`;
-  else if (t === 'wvc') location.href = `wvc-x-callback://open?url=${encodeURIComponent(u)}`;
-}
 
-function stopVid() {
-  const v = $('vid');
-  v.pause();
-  v.removeAttribute('src');
-  if (hls) { hls.destroy(); hls = null; }
-  if (ts) { ts.destroy(); ts = null; }
-}
+  if (t === 'copy') {
+    navigator.clipboard.writeText(u).then(() => alert('Link copiado:\n' + u));
+    return;
+  }
+
+  const a = document.createElement('a');
+  if (t === 'vlc') {
+    a.href = `vlc://${u}`;
+  } else if (t === 'mx') {
+    const clean = u.replace(/^https?:\/\//i, '');
+    const scheme = u.startsWith('https') ? 'https' : 'http';
+    a.href = `intent://${clean}#Intent;scheme=${scheme};package=com.mxtech.videoplayer.ad;end`;
+  } else if (t === 'wvc') {
+    a.href = `wvc-x-callback://open?url=${encodeURIComponent(u)}`;
+  }
