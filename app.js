@@ -1,12 +1,12 @@
-const app = { mode: 'xt', url: '', user: '', pass: '', tab: 'live', cat: 'all', cats: {}, items: {}, stream: '', title: '' };
+const app = { mode: 'xt', url: '', user: '', pass: '', tab: 'live', cat: 'all', cats: {}, items: {} };
 const $ = id => document.getElementById(id);
 
 $('t-xt').onclick = () => { $('t-xt').classList.add('active'); $('t-m3u').classList.remove('active'); $('f-xt').classList.remove('hidden'); $('f-m3u').classList.add('hidden'); $('err').classList.add('hidden'); };
 $('t-m3u').onclick = () => { $('t-m3u').classList.add('active'); $('t-xt').classList.remove('active'); $('f-m3u').classList.remove('hidden'); $('f-xt').classList.add('hidden'); $('err').classList.add('hidden'); };
 
 function netErr(target, err) {
-  if (location.protocol === 'https:' && target.startsWith('http://')) return 'Bloqueio HTTPS: Este site usa HTTPS, mas o servidor IPTV usa HTTP. Use o link https:// do servidor.';
-  return err.name === 'TypeError' ? 'O servidor recusou a conexão direta pelo navegador (CORS ou offline).' : err.message;
+  if (location.protocol === 'https:' && target.startsWith('http://')) return 'Bloqueio HTTPS: Use o link https:// do servidor IPTV.';
+  return err.name === 'TypeError' ? 'O servidor recusou a conexão direta (CORS ou offline).' : err.message;
 }
 
 $('f-xt').onsubmit = async e => {
@@ -32,7 +32,9 @@ $('f-xt').onsubmit = async e => {
     ]);
     app.cats = { live: lc || [], movies: vc || [], series: sc || [] };
     app.items = { live: ls || [], movies: vs || [], series: ss || [] };
-    startApp();
+    $('login-screen').classList.add('hidden');
+    $('app-screen').classList.remove('hidden');
+    setTab('live');
   } catch (err) { $('err').textContent = netErr(app.url, err); $('err').classList.remove('hidden'); }
   finally { $('btn-xt').disabled = false; $('btn-xt').textContent = 'Conectar Diretamente'; }
 };
@@ -60,15 +62,17 @@ $('f-m3u').onsubmit = async e => {
       }
     }
     ['live', 'movies', 'series'].forEach(t => app.cats[t] = [...sets[t]].map(c => ({ category_id: c, category_name: c })));
-    startApp();
+    $('login-screen').classList.add('hidden');
+    $('app-screen').classList.remove('hidden');
+    setTab('live');
   } catch (err) { $('err').textContent = netErr(m3uUrl, err); $('err').classList.remove('hidden'); }
   finally { $('btn-m3u').disabled = false; $('btn-m3u').textContent = 'Carregar Lista M3U'; }
 };
 
-function startApp() { $('login-screen').classList.add('hidden'); $('app-screen').classList.remove('hidden'); setTab('live'); }
 document.querySelectorAll('.nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 $('search').oninput = renderGrid;
-$('btn-out').onclick = () => { if (window.stopVid) stopVid(); $('app-screen').classList.add('hidden'); $('login-screen').classList.remove('hidden'); };
+$('btn-out').onclick = () => { $('app-screen').classList.add('hidden'); $('login-screen').classList.remove('hidden'); };
+if ($('m-close')) $('m-close').onclick = () => $('modal').classList.add('hidden');
 
 function setTab(t) {
   app.tab = t; app.cat = 'all';
@@ -94,161 +98,54 @@ function renderGrid() {
     const d = document.createElement('div'); d.className = 'card' + (app.tab === 'live' ? ' live' : '');
     const img = document.createElement('img'); img.src = item.stream_icon || item.cover || fb; img.loading = 'lazy'; img.onerror = () => { img.src = fb; };
     const t = document.createElement('div'); t.textContent = item.name;
-    d.append(img, t); d.onclick = () => window.openItem && window.openItem(item); g.appendChild(d);
+    d.append(img, t); d.onclick = () => openItem(item); g.appendChild(d);
   });
 }
-let hls = null, ts = null;
 
-$('m-close').onclick = () => {
-  stopVid();
-  $('modal').classList.add('hidden');
-};
-
-document.querySelectorAll('[data-ext]').forEach(b => {
-  b.onclick = () => extPlay(b.dataset.ext);
-});
-
-window.openItem = async function(item) {
-  $('m-title').textContent = item.name || 'Player';
-  $('eps').classList.add('hidden');
-  $('stage').classList.remove('hidden');
-  $('p-status').textContent = '';
-
+async function openItem(item) {
   const sid = item.series_id || item.id;
   if (app.tab === 'series' && app.mode === 'xt' && sid) {
-    stopVid();
-    $('stage').classList.add('hidden');
+    $('m-title').textContent = item.name;
+    if ($('stage')) $('stage').classList.add('hidden');
+    if ($('vid')) $('vid').classList.add('hidden');
     $('eps').classList.remove('hidden');
     $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Carregando episódios...</p>';
     $('modal').classList.remove('hidden');
 
-    try {
-      const api = `${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${sid}`;
-      const res = await fetch(api);
-      const data = await res.json();
-      $('eps').innerHTML = '';
-
-      const epGroups = data.episodes || {};
-      Object.keys(epGroups).forEach(s => {
-        const list = Array.isArray(epGroups[s]) ? epGroups[s] : Object.values(epGroups[s] || {});
-        list.forEach(ep => {
-          const epId = ep.id || ep.stream_id;
-          if (!epId) return;
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.textContent = `T${ep.season || s} E${ep.episode_num || ''} - ${ep.title || 'Episódio'}`;
-          b.onclick = () => playStream(`${app.url}/series/${app.user}/${app.pass}/${epId}.${ep.container_extension || 'mp4'}`, `${item.name} - ${b.textContent}`);
-          $('eps').appendChild(b);
-        });
+    const api = `${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${sid}`;
+    const data = await fetch(api).then(r => r.json()).catch(() => ({}));
+    $('eps').innerHTML = '';
+    const epGroups = data.episodes || {};
+    Object.keys(epGroups).forEach(s => {
+      const list = Array.isArray(epGroups[s]) ? epGroups[s] : Object.values(epGroups[s] || {});
+      list.forEach(ep => {
+        const epId = ep.id || ep.stream_id;
+        if (!epId) return;
+        const b = document.createElement('button'); b.type = 'button';
+        b.textContent = `T${ep.season || s} E${ep.episode_num || ''} - ${ep.title || 'Episódio'}`;
+        b.onclick = () => launchPlayer(`${app.url}/series/${app.user}/${app.pass}/${epId}.${ep.container_extension || 'mp4'}`, `${item.name} - ${b.textContent}`);
+        $('eps').appendChild(b);
       });
-
-      if (!$('eps').children.length) {
-        $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio encontrado.</p>';
-      }
-    } catch (err) {
-      $('eps').innerHTML = `<p style="color:#fca5a5;grid-column:1/-1;">Erro: ${err.message}</p>`;
-    }
+    });
     return;
   }
 
   let u = item.direct_url;
   if (!u && app.mode === 'xt') {
     const id = item.stream_id || item.id;
-    u = app.tab === 'live'
-      ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8`
-      : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
+    u = app.tab === 'live' ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8` : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
   }
-  playStream(u, item.name);
-};
-
-function playStream(u, title, triedTs = false) {
-  app.stream = u;
-  app.title = title;
-  const eng = $('engine').value;
-  if (eng !== 'internal') return extPlay(eng);
-
-  $('m-title').textContent = title;
-  $('eps').classList.add('hidden');
-  $('stage').classList.remove('hidden');
-  $('modal').classList.remove('hidden');
-  $('p-status').textContent = 'Conectando ao vídeo...';
-  stopVid();
-
-  $('stage').innerHTML = '<video id="vid" controls autoplay playsinline style="width:100%;aspect-ratio:16/9;background:#000;"></video>';
-  const v = $('vid');
-
-  if (u.includes('.m3u8')) {
-    if (window.Hls && Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true, lowLatencyMode: true });
-      hls.loadSource(u);
-      hls.attachMedia(v);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        $('p-status').textContent = 'Reproduzindo ao vivo (HLS)';
-        v.play().catch(() => {});
-      });
-      hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal) {
-          if (!triedTs && u.endsWith('.m3u8')) {
-            playStream(u.replace(/\.m3u8$/, '.ts'), title, true);
-          } else {
-            $('p-status').textContent = 'Navegador bloqueou o stream (CORS/Codec). Use VLC, MX Player ou Copiar Link abaixo.';
-          }
-        }
-      });
-    } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
-      v.src = u;
-      v.play().catch(() => {});
-    } else {
-      $('p-status').textContent = 'Navegador sem suporte HLS. Use os botões externos abaixo.';
-    }
-  } else if (u.includes('.ts') && window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
-    ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: u });
-    ts.attachMediaElement(v);
-    ts.load();
-    ts.play().then(() => {
-      $('p-status').textContent = 'Reproduzindo ao vivo (TS)';
-    }).catch(() => {
-      $('p-status').textContent = 'Canal TS bloqueado no navegador. Use VLC ou MX Player abaixo.';
-    });
-  } else {
-    v.src = u;
-    v.onloadeddata = () => { $('p-status').textContent = 'Reproduzindo'; };
-    v.onerror = () => { $('p-status').textContent = 'Erro ao reproduzir no navegador. Use VLC ou Copiar Link abaixo.'; };
-    v.play().catch(() => {});
-  }
+  launchPlayer(u, item.name);
 }
 
-function extPlay(t) {
-  const u = app.stream;
-  if (!u) return;
-  if (t === 'copy') {
-    navigator.clipboard.writeText(u).then(() => alert('Link copiado:\n' + u));
+function launchPlayer(streamUrl, title) {
+  const eng = $('engine') ? $('engine').value : 'internal';
+  if (eng === 'copy') { navigator.clipboard.writeText(streamUrl); alert('Link copiado!'); return; }
+  if (eng === 'vlc') { location.href = 'vlc://' + streamUrl; return; }
+  if (eng === 'mx') {
+    const clean = streamUrl.replace(/^https?:\/\//i, '');
+    location.href = `intent://${clean}#Intent;scheme=${streamUrl.startsWith('https') ? 'https' : 'http'};package=com.mxtech.videoplayer.ad;end`;
     return;
   }
-
-  if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) {
-    const blob = new Blob([`#EXTM3U\n#EXTINF:-1,${app.title || 'StreamX'}\n${u}\n`], { type: 'audio/x-mpegurl' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${(app.title || 'canal').replace(/[^a-z0-9]/gi, '_')}.m3u`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    return;
-  }
-
-  const a = document.createElement('a');
-  if (t === 'vlc') a.href = `vlc://${u}`;
-  else if (t === 'mx') a.href = `intent://${u.replace(/^https?:\/\//i, '')}#Intent;scheme=${u.startsWith('https') ? 'https' : 'http'};package=com.mxtech.videoplayer.ad;end`;
-  else if (t === 'wvc') a.href = `wvc-x-callback://open?url=${encodeURIComponent(u)}`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  window.open(`watch.html?url=${encodeURIComponent(streamUrl)}&title=${encodeURIComponent(title)}`, '_blank');
 }
-
-window.stopVid = function() {
-  if (hls) { hls.destroy(); hls = null; }
-  if (ts) { ts.destroy(); ts = null; }
-  const v = $('vid');
-  if (v) { v.pause(); v.removeAttribute('src'); }
-};
