@@ -1,4 +1,4 @@
-var DNS_DEFAULT = 'https://' + 'http://fs227.com';
+var DNS_DEFAULT = 'https://dns.brviper.com';
 var mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], tsPlayer = null;
 
 function setMode(m) {
@@ -28,7 +28,7 @@ async function loginXtream() {
   }
 
   // Usa /api se for o DNS configurado no netlify.toml, ou tenta direto se for outro DNS
-  var apiEndpoint = (realDns === DNS_DEFAULT) ? '/api' : realDns;
+  var apiEndpoint = (realDns.indexOf('brviper.com') !== -1 || realDns === DNS_DEFAULT) ? '/api' : realDns;
 
   msg('Conectando...', false);
   try {
@@ -157,8 +157,8 @@ async function selectItem(i) {
   epBox.innerHTML = '';
 
   if (mode === 'm3u') return play(i.direct_url, i.type === 'live');
-  if (tab === 'live') return play(cfg.direct + '/live/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.ts', true);
-  if (tab === 'vod') return play(cfg.direct + '/movie/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.' + (i.container_extension || 'mp4'), false);
+  if (tab === 'live') return play(cfg.api + '/live/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.ts', true);
+  if (tab === 'vod') return play(cfg.api + '/movie/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.' + (i.container_extension || 'mp4'), false);
 
   if (tab === 'series') {
     document.getElementById('p-desc').textContent = 'Buscando episódios...';
@@ -209,7 +209,7 @@ async function selectItem(i) {
         b.onclick = function() {
           var ext = ep.container_extension || 'mp4';
           document.getElementById('p-title').textContent = i.name + ' - T' + sNum + 'E' + eNum;
-          play(cfg.direct + '/series/' + cfg.user + '/' + cfg.pass + '/' + ep.id + '.' + ext, false);
+          play(cfg.api + '/series/' + cfg.user + '/' + cfg.pass + '/' + ep.id + '.' + ext, false);
         };
         epBox.appendChild(b);
       });
@@ -229,8 +229,10 @@ function play(url, isTs) {
   v.load();
   document.getElementById('p-desc').textContent = 'Carregando vídeo...';
 
+  var fullUrl = url.indexOf('/') === 0 ? window.location.origin + url : url;
+
   if (isTs && typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
-    tsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: url });
+    tsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: fullUrl });
     tsPlayer.attachMediaElement(v);
     tsPlayer.load();
     tsPlayer.play();
@@ -239,7 +241,7 @@ function play(url, isTs) {
       document.getElementById('p-desc').textContent = 'Erro TS: ' + t + ' - ' + d;
     });
   } else {
-    v.src = url;
+    v.src = fullUrl;
     v.play().then(function() { document.getElementById('p-desc').textContent = 'Reproduzindo'; })
       .catch(function() { document.getElementById('p-desc').textContent = 'Clique no play ou formato incompatível.'; });
   }
@@ -249,5 +251,3 @@ function exitApp() {
   if (tsPlayer) { tsPlayer.destroy(); tsPlayer = null; }
   document.getElementById('vid').pause();
   document.getElementById('app-screen').style.display = 'none';
-  document.getElementById('login-screen').style.display = 'flex';
-}
