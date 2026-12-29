@@ -105,14 +105,9 @@ async function loginM3U() {
   setLoginStatus('Baixando lista M3U...', false);
 
   try {
-    var text;
-    try {
-      var res = await fetch(url);
-      text = await res.text();
-    } catch (e) {
-      var res2 = await fetch('https://corsproxy.io?' + encodeURIComponent(url));
-      text = await res2.text();
-    }
+    var res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var text = await res.text();
 
     m3uCache = [];
     var cur = {};
