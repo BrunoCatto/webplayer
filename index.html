@@ -3,104 +3,104 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>StreamX - WebPlayer Universal IPTV</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>StreamX IPTV</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body { background: #0b0d14; color: #f8fafc; min-height: 100vh; }
+    .hidden { display: none !important; }
+    .login-box { max-width: 400px; margin: 60px auto; background: #141824; padding: 30px; border-radius: 16px; border: 1px solid #262c3d; }
+    h1 { text-align: center; margin-bottom: 20px; }
+    h1 span { color: #6366f1; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+    .tabs button, .nav button, .ext-bar button { flex: 1; padding: 10px; border: none; border-radius: 8px; background: #1e2436; color: #94a3b8; cursor: pointer; font-weight: 600; }
+    .tabs button.active, .nav button.active { background: #6366f1; color: #fff; }
+    input, select { width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 8px; border: 1px solid #262c3d; background: #0b0d14; color: #fff; }
+    .btn-go { width: 100%; padding: 13px; border: none; border-radius: 8px; background: linear-gradient(135deg, #6366f1, #ec4899); color: #fff; font-weight: 700; cursor: pointer; }
+    .err { margin-top: 12px; padding: 10px; background: rgba(239,68,68,0.2); border: 1px solid #ef4444; border-radius: 8px; color: #fca5a5; font-size: 0.85rem; }
+    header { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; padding: 14px 20px; background: #141824; border-bottom: 1px solid #262c3d; }
+    .nav { display: flex; gap: 6px; }
+    .actions { display: flex; gap: 8px; align-items: center; }
+    .actions input, .actions select { margin: 0; padding: 8px; width: auto; }
+    .layout { display: flex; height: calc(100vh - 65px); }
+    aside { width: 230px; background: #141824; border-right: 1px solid #262c3d; overflow-y: auto; padding: 12px; }
+    aside li { list-style: none; padding: 9px 12px; border-radius: 8px; cursor: pointer; color: #94a3b8; font-size: 0.9rem; margin-bottom: 4px; }
+    aside li.active, aside li:hover { background: #6366f1; color: #fff; }
+    main { flex: 1; padding: 18px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; align-content: start; }
+    .card { background: #141824; border: 1px solid #262c3d; border-radius: 10px; overflow: hidden; cursor: pointer; }
+    .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; background: #1e2436; display: block; }
+    .card.live img { aspect-ratio: 16/10; object-fit: contain; padding: 8px; }
+    .card div { padding: 8px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 99; }
+    .modal-box { background: #141824; border-radius: 14px; width: 100%; max-width: 820px; padding: 16px; max-height: 90vh; overflow-y: auto; }
+    .modal-top { display: flex; justify-content: space-between; margin-bottom: 10px; }
+    video { width: 100%; aspect-ratio: 16/9; background: #000; border-radius: 8px; }
+    .ext-bar { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .ep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 10px; }
+    .ep-grid button { padding: 9px; background: #0b0d14; color: #fff; border: 1px solid #262c3d; border-radius: 6px; text-align: left; cursor: pointer; }
+    @media (max-width: 700px) { .layout { flex-direction: column; height: auto; } aside { width: 100%; display: flex; overflow-x: auto; gap: 6px; } aside li { flex-shrink: 0; } }
+  </style>
 </head>
 <body>
 
-  <div id="login-screen" class="login-wrapper">
-    <div class="login-card">
-      <div class="brand"><h1>Stream<span>X</span></h1></div>
-      <p class="subtitle">WebPlayer Universal Xtream & M3U</p>
-
-      <div class="login-tabs">
-        <button type="button" id="tab-xtream" class="tab-btn active">Xtream Codes</button>
-        <button type="button" id="tab-m3u" class="tab-btn">Lista M3U</button>
-      </div>
-
-      <form id="xtream-form">
-        <div class="input-group">
-          <label>URL do Servidor (DNS)</label>
-          <input type="text" id="xtream-url" placeholder="http://servidor.com:8080" required />
-        </div>
-        <div class="input-group">
-          <label>Usuário</label>
-          <input type="text" id="xtream-user" placeholder="Seu usuário" required />
-        </div>
-        <div class="input-group">
-          <label>Senha</label>
-          <input type="password" id="xtream-pass" placeholder="Sua senha" required />
-        </div>
-        <button type="submit" class="btn-primary" id="btn-login-xtream">Conectar ao Servidor</button>
-      </form>
-
-      <form id="m3u-form" class="hidden">
-        <div class="input-group">
-          <label>Link da Lista M3U / M3U8</label>
-          <input type="text" id="m3u-url" placeholder="http://servidor.com?..." required />
-        </div>
-        <button type="submit" class="btn-primary" id="btn-login-m3u">Carregar Lista M3U</button>
-      </form>
-
-      <div id="login-error" class="error-msg hidden"></div>
+  <div id="login-screen" class="login-box">
+    <h1>Stream<span>X</span></h1>
+    <div class="tabs">
+      <button type="button" id="t-xt" class="active">Xtream Codes</button>
+      <button type="button" id="t-m3u">Lista M3U</button>
     </div>
+    <form id="f-xt">
+      <input type="text" id="xt-url" placeholder="http://servidor.com:8080" required />
+      <input type="text" id="xt-user" placeholder="Usuário" required />
+      <input type="password" id="xt-pass" placeholder="Senha" required />
+      <button type="submit" class="btn-go" id="btn-xt">Conectar</button>
+    </form>
+    <form id="f-m3u" class="hidden">
+      <input type="text" id="m3u-url" placeholder="Link da Lista M3U" required />
+      <button type="submit" class="btn-go" id="btn-m3u">Carregar M3U</button>
+    </form>
+    <div id="err" class="err hidden"></div>
   </div>
 
-  <div id="app-screen" class="app-wrapper hidden">
-    <header class="topbar">
-      <div class="brand"><h2>Stream<span>X</span></h2></div>
-      <nav class="main-nav">
-        <button type="button" class="nav-btn active" data-tab="live">Canais ao Vivo</button>
-        <button type="button" class="nav-btn" data-tab="movies">Filmes</button>
-        <button type="button" class="nav-btn" data-tab="series">Séries</button>
-      </nav>
-      <div class="topbar-actions">
-        <input type="text" id="search-input" placeholder="Buscar título..." />
-        <select id="player-engine">
-          <option value="internal">Player Web (Interno)</option>
-          <option value="vlc">Abrir no VLC</option>
-          <option value="mx">Abrir no MX Player</option>
+  <div id="app-screen" class="hidden">
+    <header>
+      <h2>Stream<span>X</span></h2>
+      <div class="nav">
+        <button type="button" class="active" data-tab="live">Canais</button>
+        <button type="button" data-tab="movies">Filmes</button>
+        <button type="button" data-tab="series">Séries</button>
+      </div>
+      <div class="actions">
+        <input type="text" id="search" placeholder="Buscar..." />
+        <select id="engine">
+          <option value="internal">Player Web</option>
+          <option value="vlc">VLC</option>
+          <option value="mx">MX Player</option>
           <option value="wvc">Web Video Caster</option>
           <option value="copy">Copiar Link</option>
         </select>
-        <button type="button" class="btn-logout" id="btn-logout">Sair</button>
+        <button type="button" id="btn-out" style="padding:8px 12px;border-radius:8px;border:none;background:#ef4444;color:#fff;cursor:pointer;">Sair</button>
       </div>
     </header>
-
-    <div class="content-area">
-      <aside class="sidebar">
-        <h3>Categorias</h3>
-        <ul id="category-list"></ul>
-      </aside>
-      <main class="grid-container">
-        <div class="grid-header">
-          <h2 id="current-category-title">Todos</h2>
-          <span id="items-count">0 itens</span>
-        </div>
-        <div id="media-grid" class="media-grid"></div>
-      </main>
+    <div class="layout">
+      <aside id="cats"></aside>
+      <main id="grid"></main>
     </div>
   </div>
 
-  <div id="player-modal" class="modal hidden">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3 id="modal-title">Reproduzindo</h3>
-        <button type="button" class="close-btn" id="btn-close-modal">X</button>
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-top">
+        <strong id="m-title">Player</strong>
+        <button type="button" id="m-close" style="background:none;border:none;color:#fff;font-size:1.2rem;cursor:pointer;">✕</button>
       </div>
-      <div id="video-wrapper" class="video-wrapper">
-        <video id="video-player" controls autoplay playsinline></video>
+      <video id="vid" controls autoplay playsinline></video>
+      <div class="ext-bar">
+        <button type="button" data-ext="vlc">VLC</button>
+        <button type="button" data-ext="mx">MX Player</button>
+        <button type="button" data-ext="wvc">Web Video Caster</button>
+        <button type="button" data-ext="copy">Copiar URL</button>
       </div>
-      <div class="external-bar">
-        <span>Abrir externamente:</span>
-        <div class="ext-buttons">
-          <button type="button" data-ext="vlc">VLC</button>
-          <button type="button" data-ext="mx">MX Player</button>
-          <button type="button" data-ext="wvc">Web Video Caster</button>
-          <button type="button" data-ext="copy">Copiar URL</button>
-        </div>
-      </div>
-      <div id="series-episodes" class="series-episodes hidden"></div>
+      <div id="eps" class="ep-grid hidden"></div>
     </div>
   </div>
 
