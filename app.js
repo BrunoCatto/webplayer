@@ -187,7 +187,7 @@ async function openItem(item) {
       });
 
       if (!$('eps').children.length) {
-        $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio encontrado para esta série.</p>';
+        $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio disponível para esta série.</p>';
       }
     } catch (err) {
       $('eps').innerHTML = `<p style="color:#fca5a5;grid-column:1/-1;">Erro ao buscar episódios: ${err.message}</p>`;
@@ -221,7 +221,6 @@ function play(u, title, isFallback = false) {
   $('p-status').textContent = 'Conectando ao stream...';
   stopVid();
 
-  // Recria o elemento video limpo para o Plyr não manter estado antigo
   $('stage').innerHTML = '<video id="vid" controls autoplay playsinline></video>';
   const v = $('vid');
 
