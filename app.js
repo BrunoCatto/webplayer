@@ -176,19 +176,15 @@ async function openItem(item) {
         list.forEach(ep => {
           const epId = ep.id || ep.stream_id;
           const ext = ep.container_extension || 'mp4';
-          const sNum = ep.season || s;
-          const eNum = ep.episode_num || '';
           const b = document.createElement('button');
           b.type = 'button';
-          b.textContent = `T${sNum} E${eNum} - ${ep.title || 'Episódio'}`;
+          b.textContent = `T${ep.season || s} E${ep.episode_num || ''} - ${ep.title || 'Episódio'}`;
           b.onclick = () => play(`${app.url}/series/${app.user}/${app.pass}/${epId}.${ext}`, `${item.name} - ${b.textContent}`);
           $('eps').appendChild(b);
         });
       });
 
-      if (!$('eps').children.length) {
-        $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio disponível para esta série.</p>';
-      }
+      if (!$('eps').children.length) $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio disponível.</p>';
     } catch (err) {
       $('eps').innerHTML = `<p style="color:#fca5a5;grid-column:1/-1;">Erro ao buscar episódios: ${err.message}</p>`;
     }
@@ -198,21 +194,15 @@ async function openItem(item) {
   let u = item.direct_url;
   if (!u && app.mode === 'xt') {
     const id = item.stream_id || item.id;
-    u = app.tab === 'live'
-      ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8`
-      : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
+    u = app.tab === 'live' ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8` : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
   }
   play(u, item.name);
 }
 
 function play(u, title, isFallback = false) {
-  app.stream = u;
-  app.title = title;
+  app.stream = u; app.title = title;
   const eng = $('engine').value;
-  if (eng !== 'internal') {
-    extPlay(eng);
-    return;
-  }
+  if (eng !== 'internal') return extPlay(eng);
 
   $('m-title').textContent = title;
   $('eps').classList.add('hidden');
@@ -224,15 +214,16 @@ function play(u, title, isFallback = false) {
   $('stage').innerHTML = '<video id="vid" controls autoplay playsinline></video>';
   const v = $('vid');
 
-  if (window.Plyr) {
-    plyr = new Plyr(v, { autoplay: true, controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'pip', 'fullscreen'] });
-  }
+  if (window.Plyr) plyr = new Plyr(v, { autoplay: true });
 
   if (u.includes('.m3u8') && window.Hls && Hls.isSupported()) {
     hls = new Hls({ enableWorker: true, lowLatencyMode: true });
     hls.loadSource(u);
     hls.attachMedia(v);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      $('p-status').textContent = 'Reproduzindo ao vivo (HLS)';
-      v.play().catch(() => {});
+    hls.on(Hls.Events.MANIFEST_PARSED, () => { $('p-status').textContent = 'Reproduzindo (HLS)'; v.play().catch(() => {}); });
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data.fatal) {
+        if (!isFallback && u.endsWith('.m3u8')) play(u.replace(/\.m3u8$/, '.ts'), title, true);
+        else $('p-status').textContent = 'Bloqueado pelo navegador (CORS/Codec). Use VLC, MX Player ou Copiar Link abaixo.';
+      }
     });
