@@ -103,44 +103,61 @@ function renderGrid() {
 }
 
 async function openItem(item) {
-  const sid = item.series_id || item.id;
+  const sid = item.series_id || item.stream_id || item.id;
   if (app.tab === 'series' && app.mode === 'xt' && sid) {
-    $('m-title').textContent = item.name;
+    $('m-title').textContent = item.name || 'Episódios';
     if ($('stage')) $('stage').classList.add('hidden');
     if ($('vid')) $('vid').classList.add('hidden');
+    if ($('p-status')) $('p-status').textContent = '';
     $('eps').classList.remove('hidden');
-    $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Carregando episódios...</p>';
+    $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Buscando temporadas e episódios...</p>';
     $('modal').classList.remove('hidden');
 
-    const api = `${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${sid}`;
-    const data = await fetch(api).then(r => r.json()).catch(() => ({}));
-    $('eps').innerHTML = '';
-    const epGroups = data.episodes || {};
-    Object.keys(epGroups).forEach(s => {
-      const list = Array.isArray(epGroups[s]) ? epGroups[s] : Object.values(epGroups[s] || {});
-      list.forEach(ep => {
-        const epId = ep.id || ep.stream_id;
-        if (!epId) return;
-        const b = document.createElement('button'); b.type = 'button';
-        b.textContent = `T${ep.season || s} E${ep.episode_num || ''} - ${ep.title || 'Episódio'}`;
-        b.onclick = () => launchPlayer(`${app.url}/series/${app.user}/${app.pass}/${epId}.${ep.container_extension || 'mp4'}`, `${item.name} - ${b.textContent}`);
-        $('eps').appendChild(b);
+    try {
+      const api = `${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${sid}`;
+      const res = await fetch(api);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      $('eps').innerHTML = '';
+
+      const epGroups = data.episodes || {};
+      const allSeasons = Array.isArray(epGroups) ? epGroups : Object.values(epGroups);
+
+      allSeasons.forEach((seasonList, idx) => {
+        const list = Array.isArray(seasonList) ? seasonList : Object.values(seasonList || {});
+        list.forEach(ep => {
+          const epId = ep.id || ep.stream_id;
+          if (!epId) return;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = `T${ep.season || (idx + 1)} E${ep.episode_num || ''} - ${ep.title || 'Episódio'}`;
+          b.onclick = () => launchPlayer(`${app.url}/series/${app.user}/${app.pass}/${epId}.${ep.container_extension || 'mp4'}`, `${item.name} - ${b.textContent}`);
+          $('eps').appendChild(b);
+        });
       });
-    });
+
+      if (!$('eps').children.length) {
+        $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio retornado pelo servidor para esta série.</p>';
+      }
+    } catch (err) {
+      $('eps').innerHTML = `<p style="color:#fca5a5;grid-column:1/-1;">Erro ao carregar episódios: ${err.message}</p>`;
+    }
     return;
   }
 
   let u = item.direct_url;
   if (!u && app.mode === 'xt') {
     const id = item.stream_id || item.id;
-    u = app.tab === 'live' ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8` : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
+    u = app.tab === 'live'
+      ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8`
+      : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
   }
   launchPlayer(u, item.name);
 }
 
 function launchPlayer(streamUrl, title) {
   const eng = $('engine') ? $('engine').value : 'internal';
-  if (eng === 'copy') { navigator.clipboard.writeText(streamUrl); alert('Link copiado!'); return; }
+  if (eng === 'copy') { navigator.clipboard.writeText(streamUrl); alert('Link copiado:\n' + streamUrl); return; }
   if (eng === 'vlc') { location.href = 'vlc://' + streamUrl; return; }
   if (eng === 'mx') {
     const clean = streamUrl.replace(/^https?:\/\//i, '');
