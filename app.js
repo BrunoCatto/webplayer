@@ -249,3 +249,4 @@ function playStream(streamUrl, isLive) {
   document.getElementById('now-status').textContent = 'Conectando ao vídeo...';
 
   if (isLive && streamUrl.indexOf('.ts') !== -1 && typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
+  }
