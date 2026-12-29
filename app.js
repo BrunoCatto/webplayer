@@ -1,12 +1,10 @@
-lucide.createIcons();
-
 let state = {
-  mode: 'xtream', // 'xtream' ou 'm3u'
+  mode: 'xtream',
   server: '',
   user: '',
   pass: '',
   proxy: '',
-  activeTab: 'live', // 'live', 'movies', 'series'
+  activeTab: 'live',
   categories: { live: [], movies: [], series: [] },
   items: { live: [], movies: [], series: [] },
   currentCategory: 'all',
@@ -16,15 +14,28 @@ let state = {
 let hlsInstance = null;
 let mpegtsInstance = null;
 
-// Alternar abas na tela de login
+// Garante que os formulários nunca recarreguem a página
+document.addEventListener('DOMContentLoaded', () => {
+  const xtreamForm = document.getElementById('xtream-form');
+  const m3uForm = document.getElementById('m3u-form');
+
+  if (xtreamForm) {
+    xtreamForm.addEventListener('submit', handleXtreamLogin);
+  }
+  if (m3uForm) {
+    m3uForm.addEventListener('submit', handleM3ULogin);
+  }
+});
+
+// Alternar abas na tela de login sem depender de event.target
 function switchLoginType(type) {
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-  event.target.classList.add('active');
+  document.getElementById('tab-xtream').classList.toggle('active', type === 'xtream');
+  document.getElementById('tab-m3u').classList.toggle('active', type === 'm3u');
   document.getElementById('xtream-form').classList.toggle('hidden', type !== 'xtream');
   document.getElementById('m3u-form').classList.toggle('hidden', type !== 'm3u');
+  document.getElementById('login-error').classList.add('hidden');
 }
 
-// Helper para aplicar Proxy CORS se preenchido
 function applyProxy(url) {
   if (!state.proxy) return url;
   return state.proxy + encodeURIComponent(url);
@@ -36,9 +47,14 @@ async function handleXtreamLogin(e) {
   const btn = document.getElementById('btn-login-xtream');
   const errBox = document.getElementById('login-error');
   errBox.classList.add('hidden');
+  btn.disabled = true;
   btn.textContent = 'Conectando...';
 
   let url = document.getElementById('xtream-url').value.trim().replace(/\/$/, '');
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    url = 'http://' + url;
+  }
+
   state.server = url;
   state.user = document.getElementById('xtream-user').value.trim();
   state.pass = document.getElementById('xtream-pass').value.trim();
@@ -46,33 +62,40 @@ async function handleXtreamLogin(e) {
   state.mode = 'xtream';
 
   try {
-    const authUrl = applyProxy(`${state.server}/player_api.php?username=${state.user}&password=${state.pass}`);
+    const authUrl = applyProxy(`${state.server}/player_api.php?username=${encodeURIComponent(state.user)}&password=${encodeURIComponent(state.pass)}`);
     const res = await fetch(authUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    
     const data = await res.json();
-
-    if (!data.user_info || data.user_info.auth !== 1) {
-      throw new Error('Usuário ou senha inválidos.');
+    if (!data.user_info || Number(data.user_info.auth) !== 1) {
+      throw new Error('Usuário ou senha inválidos no servidor.');
     }
 
+    btn.textContent = 'Carregando canais e filmes...';
     await loadXtreamData();
     enterApp();
   } catch (err) {
-    errBox.textContent = 'Erro ao conectar: Verifique os dados ou adicione um Proxy CORS (caso o servidor seja HTTP).';
+    console.error('Erro Xtream:', err);
+    const isHttpsBlock = window.location.protocol === 'https:' && state.server.startsWith('http://') && !state.proxy;
+    errBox.textContent = isHttpsBlock
+      ? 'Bloqueio HTTPS: Como o site está em HTTPS e o servidor IPTV é HTTP, preencha o campo "Proxy CORS" acima.'
+      : `Falha ao conectar: ${err.message || 'Verifique o DNS, usuário, senha ou Proxy CORS.'}`;
     errBox.classList.remove('hidden');
   } finally {
+    btn.disabled = false;
     btn.textContent = 'Conectar ao Servidor';
   }
 }
 
 async function loadXtreamData() {
-  const base = `${state.server}/player_api.php?username=${state.user}&password=${state.pass}`;
+  const base = `${state.server}/player_api.php?username=${encodeURIComponent(state.user)}&password=${encodeURIComponent(state.pass)}`;
   const [liveCat, vodCat, serCat, liveStr, vodStr, serStr] = await Promise.all([
-    fetch(applyProxy(`${base}&action=get_live_categories`)).then(r => r.json()),
-    fetch(applyProxy(`${base}&action=get_vod_categories`)).then(r => r.json()),
-    fetch(applyProxy(`${base}&action=get_series_categories`)).then(r => r.json()),
-    fetch(applyProxy(`${base}&action=get_live_streams`)).then(r => r.json()),
-    fetch(applyProxy(`${base}&action=get_vod_streams`)).then(r => r.json()),
-    fetch(applyProxy(`${base}&action=get_series`)).then(r => r.json())
+    fetch(applyProxy(`${base}&action=get_live_categories`)).then(r => r.json()).catch(() => []),
+    fetch(applyProxy(`${base}&action=get_vod_categories`)).then(r => r.json()).catch(() => []),
+    fetch(applyProxy(`${base}&action=get_series_categories`)).then(r => r.json()).catch(() => []),
+    fetch(applyProxy(`${base}&action=get_live_streams`)).then(r => r.json()).catch(() => []),
+    fetch(applyProxy(`${base}&action=get_vod_streams`)).then(r => r.json()).catch(() => []),
+    fetch(applyProxy(`${base}&action=get_series`)).then(r => r.json()).catch(() => [])
   ]);
 
   state.categories.live = liveCat || [];
@@ -90,6 +113,7 @@ async function handleM3ULogin(e) {
   const btn = document.getElementById('btn-login-m3u');
   const errBox = document.getElementById('login-error');
   errBox.classList.add('hidden');
+  btn.disabled = true;
   btn.textContent = 'Baixando lista...';
 
   const m3uUrl = document.getElementById('m3u-url').value.trim();
@@ -98,13 +122,16 @@ async function handleM3ULogin(e) {
 
   try {
     const res = await fetch(applyProxy(m3uUrl));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const text = await res.text();
     parseM3U(text);
     enterApp();
   } catch (err) {
-    errBox.textContent = 'Falha ao baixar lista M3U. Tente preencher o campo Proxy CORS.';
+    console.error('Erro M3U:', err);
+    errBox.textContent = 'Falha ao baixar lista M3U. Verifique o link ou preencha o campo Proxy CORS.';
     errBox.classList.remove('hidden');
   } finally {
+    btn.disabled = false;
     btn.textContent = 'Carregar Lista M3U';
   }
 }
@@ -154,10 +181,10 @@ function enterApp() {
 
 function logout() {
   stopPlayback();
-  location.reload();
+  document.getElementById('app-screen').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
 }
 
-// NAVEGAÇÃO ENTRE CANAIS, FILMES E SÉRIES
 function switchCategoryTab(tab) {
   state.activeTab = tab;
   state.currentCategory = 'all';
@@ -208,22 +235,28 @@ function renderMediaGrid() {
   }
 
   document.getElementById('items-count').textContent = `${list.length} itens`;
-  // Limita a 200 itens na tela inicial para performance instantânea
   const visibleList = list.slice(0, 200);
+  window._visibleMedia = visibleList;
+
+  const fallbackSvg = "data:image/svg+xml,%3Csvg xmlns='http://w3.org' width='200' height='300' fill='%231e2436'%3E%3Crect width='100%25' height='100%25'/%3E%3Ctext x='50%25' y='50%25' fill='%2394a3b8' font-family='sans-serif' font-size='14' text-anchor='middle'%3ESem Capa%3C/text%3E%3C/svg%3E";
 
   grid.innerHTML = visibleList.map((item, idx) => {
-    const img = item.stream_icon || item.cover || 'https://placehold.co';
+    const img = item.stream_icon || item.cover || fallbackSvg;
     const isLive = state.activeTab === 'live';
     return `
-      <div class="media-card ${isLive ? 'live-card' : ''}" onclick='openMedia(${JSON.stringify(item).replace(/'/g, "&#39;")})'>
-        <img class="media-poster" src="${img}" loading="lazy" onerror="this.src='https://placehold.co'" />
+      <div class="media-card ${isLive ? 'live-card' : ''}" onclick="openMediaByIndex(${idx})">
+        <img class="media-poster" src="${img}" loading="lazy" onerror="this.src='${fallbackSvg}'" />
         <div class="media-info" title="${item.name}">${item.name}</div>
       </div>
     `;
   }).join('');
 }
 
-// REPRODUÇÃO E PLAYERS EXTERNOS
+function openMediaByIndex(idx) {
+  const item = window._visibleMedia[idx];
+  if (item) openMedia(item);
+}
+
 async function openMedia(item) {
   const modal = document.getElementById('player-modal');
   const epContainer = document.getElementById('series-episodes');
@@ -232,47 +265,6 @@ async function openMedia(item) {
   epContainer.classList.add('hidden');
   videoWrapper.classList.remove('hidden');
 
-  // Se for Série no modo Xtream, busca os episódios primeiro
   if (state.activeTab === 'series' && state.mode === 'xtream' && item.series_id) {
     videoWrapper.classList.add('hidden');
     epContainer.classList.remove('hidden');
-    epContainer.innerHTML = '<p>Carregando episódios...</p>';
-    modal.classList.remove('hidden');
-
-    const infoUrl = applyProxy(`${state.server}/player_api.php?username=${state.user}&password=${state.pass}&action=get_series_info&series_id=${item.series_id}`);
-    const data = await fetch(infoUrl).then(r => r.json());
-    const episodes = data.episodes || {};
-
-    let html = '';
-    Object.keys(episodes).forEach(season => {
-      episodes[season].forEach(ep => {
-        const streamUrl = `${state.server}/series/${state.user}/${state.pass}/${ep.id}.${ep.container_extension || 'mp4'}`;
-        html += `<button class="ep-btn" onclick="playStream('${streamUrl}', '${item.name} - T${season}E${ep.episode_num}')">T${season} E${ep.episode_num} - ${ep.title || 'Episódio'}</button>`;
-      });
-    });
-    epContainer.innerHTML = html || '<p>Nenhum episódio encontrado.</p>';
-    return;
-  }
-
-  // Monta URL final do stream
-  let streamUrl = item.direct_url;
-  if (!streamUrl && state.mode === 'xtream') {
-    if (state.activeTab === 'live') {
-      streamUrl = `${state.server}/live/${state.user}/${state.pass}/${item.stream_id}.m3u8`;
-    } else if (state.activeTab === 'movies') {
-      streamUrl = `${state.server}/movie/${state.user}/${state.pass}/${item.stream_id}.${item.container_extension || 'mp4'}`;
-    }
-  }
-
-  playStream(streamUrl, item.name);
-}
-
-function playStream(url, title) {
-  state.currentStreamUrl = url;
-  const engine = document.getElementById('player-engine').value;
-
-  if (engine !== 'internal') {
-    openExternal(engine);
-    return;
-  }
-
