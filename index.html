@@ -44,7 +44,7 @@
     .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.92); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 99; }
     .modal-box { background: #141824; border: 1px solid #262c3d; border-radius: 16px; width: 100%; max-width: 920px; padding: 18px; max-height: 92vh; overflow-y: auto; }
     .modal-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .player-stage { width: 100%; background: #000; border-radius: 10px; overflow: hidden; position: relative; }
+    .player-stage { width: 100%; background: #000; border-radius: 10px; overflow: hidden; }
     video { width: 100%; aspect-ratio: 16/9; background: #000; display: block; }
     .player-status { font-size: 0.82rem; color: #94a3b8; margin-top: 8px; text-align: center; }
     .ext-bar { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
@@ -83,7 +83,7 @@
       <h2>Stream<span>X</span></h2>
       <div class="nav">
         <button type="button" class="active" data-tab="live">Canais ao Vivo</button>
-        <button type="button" class="movies-btn" data-tab="movies">Filmes</button>
+        <button type="button" data-tab="movies">Filmes</button>
         <button type="button" data-tab="series">Séries</button>
       </div>
       <div class="actions">
@@ -111,7 +111,7 @@
         <button type="button" id="m-close" style="background:none;border:none;color:#fff;font-size:1.3rem;cursor:pointer;">✕</button>
       </div>
       <div id="stage" class="player-stage">
-        <video id="vid" controls autoplay playsinline crossorigin="anonymous"></video>
+        <video id="vid" controls autoplay playsinline></video>
       </div>
       <div id="p-status" class="player-status"></div>
       <div class="ext-bar">
