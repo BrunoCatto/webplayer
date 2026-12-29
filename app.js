@@ -27,7 +27,6 @@ async function loginXtream() {
     realDns = 'https://' + realDns;
   }
 
-  // Usa /api se for o DNS configurado no netlify.toml, ou tenta direto se for outro DNS
   var apiEndpoint = (realDns.indexOf('brviper.com') !== -1 || realDns === DNS_DEFAULT) ? '/api' : realDns;
 
   msg('Conectando...', false);
@@ -251,3 +250,5 @@ function exitApp() {
   if (tsPlayer) { tsPlayer.destroy(); tsPlayer = null; }
   document.getElementById('vid').pause();
   document.getElementById('app-screen').style.display = 'none';
+  document.getElementById('login-screen').style.display = 'flex';
+}
