@@ -1,9 +1,7 @@
-var WORKER_URL = 'https://workers.dev';
-var DNS_REAL = 'https://brviper.com';
 var mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], tsPlayer = null;
 
-function proxyUrl(targetUrl) {
-  return WORKER_URL + '/?url=' + encodeURIComponent(targetUrl);
+function apiProxy(targetUrl) {
+  return '/.netlify/functions/proxy?url=' + encodeURIComponent(targetUrl);
 }
 
 function setMode(m) {
@@ -21,16 +19,22 @@ function msg(t, err) {
 }
 
 async function loginXtream() {
-  var inputUrl = document.getElementById('x-url').value.trim().replace(/\/+$/, '');
-  var baseUrl = (inputUrl === '/api' || !inputUrl) ? DNS_REAL : inputUrl;
+  var baseUrl = document.getElementById('x-url').value.trim().replace(/\/+$/, '');
   var user = document.getElementById('x-user').value.trim();
   var pass = document.getElementById('x-pass').value.trim();
-  if (!user || !pass) return msg('Preencha usuário e senha.', true);
+
+  if (!baseUrl || !user || !pass) {
+    return msg('Preencha o DNS, usuário e senha.', true);
+  }
+
+  if (baseUrl.indexOf('http://') !== 0 && baseUrl.indexOf('https://') !== 0) {
+    baseUrl = 'https://' + baseUrl;
+  }
 
   msg('Conectando...', false);
   try {
     var api = baseUrl + '/player_api.php?username=' + encodeURIComponent(user) + '&password=' + encodeURIComponent(pass);
-    var res = await fetch(proxyUrl(api));
+    var res = await fetch(apiProxy(api));
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var data = await res.json();
     if (!data.user_info || data.user_info.auth !== 1) return msg('Login inválido.', true);
@@ -61,8 +65,8 @@ async function loadTab(t) {
   var base = cfg.url + '/player_api.php?username=' + encodeURIComponent(cfg.user) + '&password=' + encodeURIComponent(cfg.pass);
   try {
     var res = await Promise.all([
-      fetch(proxyUrl(base + '&action=' + actCat)),
-      fetch(proxyUrl(base + '&action=' + actStr))
+      fetch(apiProxy(base + '&action=' + actCat)),
+      fetch(apiProxy(base + '&action=' + actStr))
     ]);
     var cats = await res[0].json();
     items = await res[1].json();
@@ -78,7 +82,7 @@ async function loginM3U() {
   if (!url) return msg('Cole o link M3U.', true);
   msg('Baixando lista...', false);
   try {
-    var res = await fetch(proxyUrl(url));
+    var res = await fetch(apiProxy(url));
     var txt = await res.text();
     m3u = [];
     var cur = {};
@@ -154,15 +158,16 @@ async function selectItem(i) {
   epBox.style.display = 'none';
   epBox.innerHTML = '';
 
-  if (mode === 'm3u') return play(proxyUrl(i.direct_url), i.type === 'live');
-  if (tab === 'live') return play(proxyUrl(cfg.url + '/live/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.ts'), true);
-  if (tab === 'vod') return play(proxyUrl(cfg.url + '/movie/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.' + (i.container_extension || 'mp4')), false);
+  // Mídia toca direto no servidor (sem proxy) para não cortar streaming contínuo
+  if (mode === 'm3u') return play(i.direct_url, i.type === 'live');
+  if (tab === 'live') return play(cfg.url + '/live/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.ts', true);
+  if (tab === 'vod') return play(cfg.url + '/movie/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.' + (i.container_extension || 'mp4'), false);
 
   if (tab === 'series') {
     document.getElementById('p-desc').textContent = 'Buscando episódios...';
     try {
       var epApi = cfg.url + '/player_api.php?username=' + encodeURIComponent(cfg.user) + '&password=' + encodeURIComponent(cfg.pass) + '&action=get_series_info&series_id=' + i.series_id;
-      var res = await fetch(proxyUrl(epApi));
+      var res = await fetch(apiProxy(epApi));
       var data = await res.json();
       var rawEps = data.episodes;
 
@@ -208,7 +213,7 @@ async function selectItem(i) {
         b.onclick = function() {
           var ext = ep.container_extension || 'mp4';
           document.getElementById('p-title').textContent = i.name + ' - T' + sNum + 'E' + eNum;
-          play(proxyUrl(cfg.url + '/series/' + cfg.user + '/' + cfg.pass + '/' + ep.id + '.' + ext), false);
+          play(cfg.url + '/series/' + cfg.user + '/' + cfg.pass + '/' + ep.id + '.' + ext, false);
         };
         epBox.appendChild(b);
       });
