@@ -182,6 +182,7 @@ async function openMedia(item) {
     try {
       var epUrl = session.dns + '/player_api.php?username=' + encodeURIComponent(session.user) + '&password=' + encodeURIComponent(session.pass) + '&action=get_series_info&series_id=' + item.series_id;
       var res = await fetch(epUrl);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       var data = await res.json();
       var rawEps = data.episodes || {};
       var list = [];
@@ -209,12 +210,13 @@ async function openMedia(item) {
         };
         epBox.appendChild(btn);
       });
-      document.getElementById('now-status').textContent = count > 0 ? 'Episódios disponíveis: ' + count : 'Nenhum episódio encontrado.';
+      document.getElementById('now-status').textContent = count > 0 ? 'Episódios disponíveis: ' + count : 'Nenhum episódio cadastrado.';
     } catch (e) {
-      document.getElementById('now-status').textContent = 'Erro ao carregar episódios.';
+      document.getElementById('now-status').textContent = 'Erro episódios: ' + e.message;
     }
   }
 }
+
 
 function stopPlayers() {
   var v = document.getElementById('video-el');
