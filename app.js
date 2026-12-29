@@ -157,12 +157,38 @@ async function openItem(item) {
 
 function launchPlayer(streamUrl, title) {
   const eng = $('engine') ? $('engine').value : 'internal';
-  if (eng === 'copy') { navigator.clipboard.writeText(streamUrl); alert('Link copiado:\n' + streamUrl); return; }
-  if (eng === 'vlc') { location.href = 'vlc://' + streamUrl; return; }
+  const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+
+  if (eng === 'copy') {
+    navigator.clipboard.writeText(streamUrl).then(() => alert('Link copiado:\n' + streamUrl));
+    return;
+  }
+
+  // Se escolher VLC ou MX Player no PC, baixa o arquivo .m3u que abre direto no VLC/MPV/PotPlayer
+  if ((eng === 'vlc' || eng === 'mx') && !isMobile) {
+    const m3u = `#EXTM3U\n#EXTINF:-1,${title}\n${streamUrl}\n`;
+    const blob = new Blob([m3u], { type: 'audio/x-mpegurl' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${title.replace(/[^a-z0-9]/gi, '_')}.m3u`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return;
+  }
+
+  // No celular (Android / iPhone), dispara o app instalado
+  if (eng === 'vlc') {
+    location.href = 'vlc://' + streamUrl;
+    return;
+  }
   if (eng === 'mx') {
     const clean = streamUrl.replace(/^https?:\/\//i, '');
     location.href = `intent://${clean}#Intent;scheme=${streamUrl.startsWith('https') ? 'https' : 'http'};package=com.mxtech.videoplayer.ad;end`;
     return;
   }
+
+  // Padrão: abre na nova aba watch.html
   window.open(`watch.html?url=${encodeURIComponent(streamUrl)}&title=${encodeURIComponent(title)}`, '_blank');
 }
+
