@@ -1,5 +1,5 @@
-var WORKER_URL = 'https://' + 'tvproxy.dezdroidc.workers.dev';
-var DNS_REAL = 'https://' + 'https://dns.brviper.com';
+var WORKER_URL = 'https://workers.dev';
+var DNS_REAL = 'https://brviper.com';
 var mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], tsPlayer = null;
 
 function proxyUrl(targetUrl) {
