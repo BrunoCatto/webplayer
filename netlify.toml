@@ -1,0 +1,5 @@
+[[redirects]]
+  from = "/api/*"
+  to = "http://fs227.com"
+  status = 200
+  force = true
