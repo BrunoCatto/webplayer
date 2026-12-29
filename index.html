@@ -121,12 +121,9 @@
 </head>
 <body>
 
-  <!-- TELA DE LOGIN -->
   <div id="login-screen" class="login-wrapper">
     <div class="login-card">
-      <div class="brand">
-        <h1>Stream<span>X</span></h1>
-      </div>
+      <div class="brand"><h1>Stream<span>X</span></h1></div>
       <p class="subtitle">WebPlayer Universal Xtream & M3U</p>
 
       <div class="login-tabs">
@@ -134,7 +131,7 @@
         <button type="button" id="tab-m3u" class="tab-btn" onclick="switchLoginType('m3u')">Lista M3U</button>
       </div>
 
-      <form id="xtream-form" onsubmit="handleXtreamLogin(event)">
+      <form id="xtream-form">
         <div class="input-group">
           <label>URL do Servidor (DNS)</label>
           <input type="text" id="xtream-url" placeholder="http://servidor.com:8080" required />
@@ -150,7 +147,7 @@
         <button type="submit" class="btn-primary" id="btn-login-xtream">Conectar ao Servidor</button>
       </form>
 
-      <form id="m3u-form" class="hidden" onsubmit="handleM3ULogin(event)">
+      <form id="m3u-form" class="hidden">
         <div class="input-group">
           <label>Link da Lista M3U / M3U8</label>
           <input type="text" id="m3u-url" placeholder="http://servidor.com?..." required />
@@ -162,7 +159,6 @@
     </div>
   </div>
 
-  <!-- INTERFACE PRINCIPAL -->
   <div id="app-screen" class="app-wrapper hidden">
     <header class="topbar">
       <div class="brand"><h2>Stream<span>X</span></h2></div>
@@ -175,3 +171,6 @@
         <div class="search-box">
           <input type="text" id="search-input" placeholder="Buscar..." oninput="renderMediaGrid()" />
         </div>
+        <select id="player-engine">
+          <option value="internal">Player Web (Interno)</option>
+          <option value="vlc">Abrir no VLC</option>
