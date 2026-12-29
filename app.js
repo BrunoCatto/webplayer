@@ -227,11 +227,24 @@ function stopPlayers() {
   v.load();
 }
 
+var currentStreamUrl = '';
+
 function playStream(streamUrl, isLive) {
+  currentStreamUrl = streamUrl;
   var v = document.getElementById('video-el');
-  var extBtn = document.getElementById('btn-external');
-  extBtn.href = streamUrl;
-  extBtn.style.display = 'block';
+  var extBox = document.getElementById('external-actions');
+  var btnVlc = document.getElementById('btn-vlc');
+  var btnMx = document.getElementById('btn-mx');
+
+  // Configura Deep Link universal para o VLC (PC, Android e iOS)
+  btnVlc.href = 'vlc://' + streamUrl;
+
+  // Configura Intent para MX Player ou seletor de players no Android
+  var cleanUrl = streamUrl.replace(/^https?:\/\//, '');
+  var scheme = streamUrl.indexOf('https://') === 0 ? 'https' : 'http';
+  btnMx.href = 'intent://' + cleanUrl + '#Intent;scheme=' + scheme + ';type=video/*;package=com.mxtech.videoplayer.ad;end';
+
+  extBox.style.display = 'flex';
 
   stopPlayers();
   document.getElementById('now-status').textContent = 'Conectando ao vídeo...';
@@ -245,21 +258,31 @@ function playStream(streamUrl, isLive) {
     tsPlayer.play();
     document.getElementById('now-status').textContent = 'Reproduzindo ao vivo (TS)';
     tsPlayer.on(mpegts.Events.ERROR, function() {
-      document.getElementById('now-status').textContent = 'Bloqueado no player embutido. Use o botão azul abaixo para assistir:';
+      document.getElementById('now-status').textContent = 'Bloqueado no navegador. Clique em "Abrir no VLC" abaixo:';
     });
   } else {
     v.src = streamUrl;
     v.play().then(function() {
       document.getElementById('now-status').textContent = 'Reproduzindo';
     }).catch(function() {
-      document.getElementById('now-status').textContent = 'Clique no play ou use o botão azul abaixo:';
+      document.getElementById('now-status').textContent = 'Clique no play ou abra no VLC abaixo:';
     });
   }
 }
 
+function copyStreamUrl() {
+  if (!currentStreamUrl) return;
+  navigator.clipboard.writeText(currentStreamUrl).then(function() {
+    var btn = document.getElementById('btn-copy');
+    btn.textContent = 'Copiado!';
+    setTimeout(function() { btn.textContent = 'Copiar Link'; }, 2000);
+  });
+}
+
 function logout() {
   stopPlayers();
-  document.getElementById('btn-external').style.display = 'none';
+  currentStreamUrl = '';
+  document.getElementById('external-actions').style.display = 'none';
   document.getElementById('app-screen').style.display = 'none';
   document.getElementById('login-screen').style.display = 'flex';
 }
