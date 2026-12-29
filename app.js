@@ -36,13 +36,6 @@ async function fetchSmartJson(url) {
   if (!res.ok) throw new Error('HTTP ' + res.status);
   return await res.json();
 }
- catch (e) {}
-  // Fallback leve apenas para dados JSON se o servidor bloquear CORS na lista
-  var fallback = 'https://corsproxy.io?' + encodeURIComponent(url);
-  var res2 = await fetch(fallback);
-  if (!res2.ok) throw new Error('HTTP ' + res2.status);
-  return await res2.json();
-}
 
 async function loginXtream() {
   var dns = document.getElementById('x-dns').value.trim().replace(/\/+$/, '');
@@ -98,7 +91,6 @@ async function loadXtreamTab(tab) {
     catList.innerHTML = '<div class="cat-item">Erro ao carregar lista</div>';
   }
 }
-
 async function loginM3U() {
   var url = document.getElementById('m3u-url').value.trim();
   if (!url) return setLoginStatus('Cole o link M3U.', true);
@@ -271,4 +263,3 @@ function logout() {
   document.getElementById('app-screen').style.display = 'none';
   document.getElementById('login-screen').style.display = 'flex';
 }
-
