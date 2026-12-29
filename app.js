@@ -1,4 +1,4 @@
-const app = { mode: 'xt', url: '', user: '', pass: '', tab: 'live', cat: 'all', cats: {}, items: {}, stream: '' };
+const app = { mode: 'xt', url: '', user: '', pass: '', tab: 'live', cat: 'all', cats: {}, items: {}, stream: '', title: '' };
 let hls = null, ts = null;
 const $ = id => document.getElementById(id);
 
@@ -152,70 +152,97 @@ async function openItem(item) {
   $('eps').classList.add('hidden');
   $('vid').classList.remove('hidden');
 
-  if (app.tab === 'series' && app.mode === 'xt' && item.series_id) {
-    stopVid(); $('vid').classList.add('hidden'); $('eps').classList.remove('hidden');
-    $('eps').innerHTML = '<p style="color:#94a3b8;">Carregando episódios...</p>';
+  const sid = item.series_id || item.id;
+  if (app.tab === 'series' && app.mode === 'xt' && sid) {
+    stopVid();
+    $('vid').classList.add('hidden');
+    $('eps').classList.remove('hidden');
+    $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Carregando episódios...</p>';
     $('modal').classList.remove('hidden');
 
-    const data = await fetch(`${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${item.series_id}`).then(r => r.json()).catch(() => ({}));
-    $('eps').innerHTML = '';
-    Object.keys(data.episodes || {}).forEach(s => {
-      data.episodes[s].forEach(ep => {
-        const b = document.createElement('button');
-        b.textContent = `T${s} E${ep.episode_num} - ${ep.title || 'Episódio'}`;
-        b.onclick = () => play(`${app.url}/series/${app.user}/${app.pass}/${ep.id}.${ep.container_extension || 'mp4'}`, b.textContent);
-        $('eps').appendChild(b);
+    try {
+      const api = `${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${sid}`;
+      const res = await fetch(api);
+      const data = await res.json();
+      $('eps').innerHTML = '';
+
+      const epGroups = data.episodes || {};
+      const seasons = Array.isArray(epGroups) ? epGroups.map((_, i) => i) : Object.keys(epGroups);
+
+      seasons.forEach(s => {
+        const list = epGroups[s];
+        if (!Array.isArray(list)) return;
+        list.forEach(ep => {
+          const epId = ep.id || ep.stream_id;
+          const ext = ep.container_extension || 'mp4';
+          const sNum = ep.season || s;
+          const eNum = ep.episode_num || '';
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = `T${sNum} E${eNum} - ${ep.title || 'Episódio'}`;
+          b.onclick = () => play(`${app.url}/series/${app.user}/${app.pass}/${epId}.${ext}`, `${item.name} - ${b.textContent}`);
+          $('eps').appendChild(b);
+        });
       });
-    });
+
+      if (!$('eps').children.length) {
+        $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio disponível para esta série.</p>';
+      }
+    } catch (err) {
+      $('eps').innerHTML = `<p style="color:#fca5a5;grid-column:1/-1;">Erro ao buscar episódios: ${err.message}</p>`;
+    }
     return;
   }
 
   let u = item.direct_url;
   if (!u && app.mode === 'xt') {
-    u = app.tab === 'live' ? `${app.url}/live/${app.user}/${app.pass}/${item.stream_id}.m3u8` : `${app.url}/movie/${app.user}/${app.pass}/${item.stream_id}.${item.container_extension || 'mp4'}`;
+    const id = item.stream_id || item.id;
+    u = app.tab === 'live'
+      ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8`
+      : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
   }
   play(u, item.name);
 }
 
 function play(u, title) {
   app.stream = u;
+  app.title = title;
   const eng = $('engine').value;
-  if (eng !== 'internal') return extPlay(eng);
+  if (eng !== 'internal') {
+    extPlay(eng);
+    return;
+  }
 
   $('m-title').textContent = title;
+  $('eps').classList.add('hidden');
   $('vid').classList.remove('hidden');
   $('modal').classList.remove('hidden');
   stopVid();
 
   const v = $('vid');
   if (u.includes('.m3u8') && window.Hls && Hls.isSupported()) {
-    hls = new Hls(); hls.loadSource(u); hls.attachMedia(v); hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
+    hls = new Hls();
+    hls.loadSource(u);
+    hls.attachMedia(v);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data.fatal && u.endsWith('.m3u8')) {
+        // Fallback automático para .ts se o servidor não entregar .m3u8
+        play(u.replace(/\.m3u8$/, '.ts'), title);
+      }
+    });
   } else if (u.includes('.ts') && window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
-    ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: u }); ts.attachMediaElement(v); ts.load(); ts.play().catch(() => {});
+    ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: u });
+    ts.attachMediaElement(v);
+    ts.load();
+    ts.play().catch(() => {});
   } else {
-    v.src = u; v.play().catch(() => {});
+    v.src = u;
+    v.play().catch(() => {});
   }
 }
 
 function extPlay(t) {
   const u = app.stream;
   if (!u) return;
-  if (t === 'copy') { navigator.clipboard.writeText(u).then(() => alert('Link copiado:\n' + u)); return; }
 
-  const a = document.createElement('a');
-  if (t === 'vlc') a.href = `vlc://${u}`;
-  else if (t === 'mx') {
-    const clean = u.replace(/^https?:\/\//i, '');
-    a.href = `intent://${clean}#Intent;scheme=${u.startsWith('https') ? 'https' : 'http'};package=com.mxtech.videoplayer.ad;end`;
-  } else if (t === 'wvc') a.href = `wvc-x-callback://open?url=${encodeURIComponent(u)}`;
-
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-}
-
-function stopVid() {
-  const v = $('vid'); v.pause(); v.removeAttribute('src');
-  if (hls) { hls.destroy(); hls = null; }
-  if (ts) { ts.destroy(); ts = null; }
-}
