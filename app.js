@@ -241,3 +241,12 @@ function playStream(streamUrl, isLive) {
   } else {
     v.src = streamUrl;
     v.play().then(function() { document.getElementById('now-status').textContent = 'Reproduzindo'; })
+      .catch(function() { document.getElementById('now-status').textContent = 'Clique no play ou formato incompatível.'; });
+  }
+}
+
+function logout() {
+  stopPlayers();
+  document.getElementById('app-screen').style.display = 'none';
+  document.getElementById('login-screen').style.display = 'flex';
+}
