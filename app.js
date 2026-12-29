@@ -29,7 +29,6 @@ function switchLoginType(type) {
   document.getElementById('login-error').classList.add('hidden');
 }
 
-// Usa a Netlify Function nativa para contornar bloqueio HTTPS/HTTP e CORS
 function applyProxy(url) {
   return `/.netlify/functions/proxy?url=${encodeURIComponent(url)}`;
 }
