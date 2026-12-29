@@ -1,4 +1,4 @@
-var DNS_DEFAULT = 'https://brviper.com';
+var DNS_DEFAULT = 'https://fs227.com';
 var mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], tsPlayer = null;
 
 function setMode(m) {
