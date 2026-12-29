@@ -6,7 +6,6 @@
   <title>IPTV Web Player</title>
   <link rel="stylesheet" href="style.css">
   <script src="mpegts.min.js"></script>
-  <script src="https://cloudflare.com"></script>
 </head>
 <body>
 
@@ -15,7 +14,7 @@
     <div class="login-card">
       <div class="login-header">
         <h1>IPTV <span>WEB PLAYER</span></h1>
-        <p>Conexão direta e segura pelo navegador</p>
+        <p>Conexão segura e universal pelo navegador</p>
       </div>
 
       <div class="mode-switch">
@@ -25,8 +24,8 @@
 
       <div id="form-xtream">
         <div class="field">
-          <label>Servidor / DNS (ex: https://seu-dns.com)</label>
-          <input type="text" id="x-dns" placeholder="https://...">
+          <label>Servidor / DNS (http:// ou https://)</label>
+          <input type="text" id="x-dns" placeholder="https://seu-dns.com">
         </div>
         <div class="field">
           <label>Usuário</label>
@@ -74,6 +73,7 @@
         <div class="media-details">
           <h3 id="now-title">Nenhum conteúdo selecionado</h3>
           <p id="now-status">Escolha uma categoria e clique para assistir.</p>
+          <a id="btn-external" href="#" target="_blank" rel="noopener noreferrer" style="display:none; margin-top:10px; padding:10px 14px; background:#3b82f6; color:#fff; text-decoration:none; border-radius:8px; font-size:13px; font-weight:700; text-align:center;">Abrir Vídeo em Nova Aba / Player Externo</a>
         </div>
         <div id="seasons-episodes"></div>
       </section>
@@ -83,3 +83,4 @@
   <script src="app.js"></script>
 </body>
 </html>
+
