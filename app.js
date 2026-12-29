@@ -68,7 +68,7 @@ $('f-m3u').onsubmit = async e => {
 function startApp() { $('login-screen').classList.add('hidden'); $('app-screen').classList.remove('hidden'); setTab('live'); }
 document.querySelectorAll('.nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 $('search').oninput = renderGrid;
-$('btn-out').onclick = () => { stopVid(); $('app-screen').classList.add('hidden'); $('login-screen').classList.remove('hidden'); };
+$('btn-out').onclick = () => { if (window.stopVid) stopVid(); $('app-screen').classList.add('hidden'); $('login-screen').classList.remove('hidden'); };
 
 function setTab(t) {
   app.tab = t; app.cat = 'all';
@@ -94,6 +94,6 @@ function renderGrid() {
     const d = document.createElement('div'); d.className = 'card' + (app.tab === 'live' ? ' live' : '');
     const img = document.createElement('img'); img.src = item.stream_icon || item.cover || fb; img.loading = 'lazy'; img.onerror = () => { img.src = fb; };
     const t = document.createElement('div'); t.textContent = item.name;
-    d.append(img, t); d.onclick = () => openItem(item); g.appendChild(d);
+    d.append(img, t); d.onclick = () => window.openItem && window.openItem(item); g.appendChild(d);
   });
 }
