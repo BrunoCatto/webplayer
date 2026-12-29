@@ -1,3 +1,4 @@
+var DNS_DIRETO = 'https://dns.brviper.com';
 var mode = 'xtream', tab = 'live', cfg = {}, items = [], m3u = [], tsPlayer = null;
 
 function setMode(m) {
@@ -144,7 +145,7 @@ async function selectItem(i) {
   epBox.innerHTML = '';
 
   if (mode === 'm3u') return play(i.direct_url, i.type === 'live');
-  if (tab === 'live') return play(cfg.url + '/live/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.ts', true);
+  if (tab === 'live') return play(DNS_DIRETO + '/live/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.ts', true);
   if (tab === 'vod') return play(cfg.url + '/movie/' + cfg.user + '/' + cfg.pass + '/' + i.stream_id + '.' + (i.container_extension || 'mp4'), false);
 
   if (tab === 'series') {
