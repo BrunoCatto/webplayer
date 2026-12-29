@@ -228,21 +228,13 @@ function stopPlayers() {
 }
 
 var currentStreamUrl = '';
+var currentStreamTitle = 'Canal IPTV';
 
 function playStream(streamUrl, isLive) {
   currentStreamUrl = streamUrl;
+  currentStreamTitle = document.getElementById('now-title').textContent || 'Canal IPTV';
   var v = document.getElementById('video-el');
   var extBox = document.getElementById('external-actions');
-  var btnVlc = document.getElementById('btn-vlc');
-  var btnMx = document.getElementById('btn-mx');
-
-  // Configura Deep Link universal para o VLC (PC, Android e iOS)
-  btnVlc.href = 'vlc://' + streamUrl;
-
-  // Configura Intent para MX Player ou seletor de players no Android
-  var cleanUrl = streamUrl.replace(/^https?:\/\//, '');
-  var scheme = streamUrl.indexOf('https://') === 0 ? 'https' : 'http';
-  btnMx.href = 'intent://' + cleanUrl + '#Intent;scheme=' + scheme + ';type=video/*;package=com.mxtech.videoplayer.ad;end';
 
   extBox.style.display = 'flex';
 
@@ -258,16 +250,31 @@ function playStream(streamUrl, isLive) {
     tsPlayer.play();
     document.getElementById('now-status').textContent = 'Reproduzindo ao vivo (TS)';
     tsPlayer.on(mpegts.Events.ERROR, function() {
-      document.getElementById('now-status').textContent = 'Bloqueado no navegador. Clique em "Abrir no VLC" abaixo:';
+      document.getElementById('now-status').textContent = 'Bloqueado no navegador. Clique em "Abrir no VLC / Player" abaixo:';
     });
   } else {
     v.src = streamUrl;
     v.play().then(function() {
       document.getElementById('now-status').textContent = 'Reproduzindo';
     }).catch(function() {
-      document.getElementById('now-status').textContent = 'Clique no play ou abra no VLC abaixo:';
+      document.getElementById('now-status').textContent = 'Clique no play ou use o botão laranja abaixo:';
     });
   }
+}
+
+function openInExternalPlayer() {
+  if (!currentStreamUrl) return;
+  var m3uContent = '#EXTM3U\n#EXTINF:-1,' + currentStreamTitle + '\n' + currentStreamUrl;
+  var blob = new Blob([m3uContent], { type: 'audio/x-mpegurl' });
+  var blobUrl = URL.createObjectURL(blob);
+
+  var a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = 'assistir.m3u';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function() { URL.revokeObjectURL(blobUrl); }, 2000);
 }
 
 function copyStreamUrl() {
