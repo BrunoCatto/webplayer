@@ -31,6 +31,18 @@ function setLoginStatus(text, isErr) {
   el.className = isErr ? 'status-err' : '';
 }
 
+async function fetchSmartJson(url) {
+  try {
+    var res = await fetch(url);
+    if (res.ok) return await res.json();
+  } catch (e) {}
+  // Fallback leve apenas para dados JSON se o servidor bloquear CORS na lista
+  var fallback = 'https://corsproxy.io?' + encodeURIComponent(url);
+  var res2 = await fetch(fallback);
+  if (!res2.ok) throw new Error('HTTP ' + res2.status);
+  return await res2.json();
+}
+
 async function loginXtream() {
   var dns = document.getElementById('x-dns').value.trim().replace(/\/+$/, '');
   var user = document.getElementById('x-user').value.trim();
@@ -42,9 +54,7 @@ async function loginXtream() {
   setLoginStatus('Conectando ao servidor...', false);
   try {
     var api = dns + '/player_api.php?username=' + encodeURIComponent(user) + '&password=' + encodeURIComponent(pass);
-    var res = await fetch(api);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    var data = await res.json();
+    var data = await fetchSmartJson(api);
     if (!data.user_info || data.user_info.auth !== 1) return setLoginStatus('Usuário ou senha inválidos.', true);
 
     session = { dns: dns, user: user, pass: pass };
@@ -54,7 +64,7 @@ async function loginXtream() {
     document.getElementById('app-screen').style.display = 'flex';
     loadXtreamTab('live');
   } catch (e) {
-    setLoginStatus('Este servidor bloqueia conexão direta via navegador (CORS/HTTP).', true);
+    setLoginStatus('Falha ao conectar: ' + e.message, true);
   }
 }
 
@@ -77,12 +87,11 @@ async function loadXtreamTab(tab) {
 
   try {
     var results = await Promise.all([
-      fetch(base + '&action=' + actCat),
-      fetch(base + '&action=' + actStr)
+      fetchSmartJson(base + '&action=' + actCat),
+      fetchSmartJson(base + '&action=' + actStr)
     ]);
-    var cats = await results[0].json();
-    currentItems = await results[1].json();
-    renderCategories(cats);
+    renderCategories(results[0]);
+    currentItems = results[1];
     renderGrid(currentItems.slice(0, 120));
   } catch (e) {
     catList.innerHTML = '<div class="cat-item">Erro ao carregar lista</div>';
@@ -95,8 +104,15 @@ async function loginM3U() {
   setLoginStatus('Baixando lista M3U...', false);
 
   try {
-    var res = await fetch(url);
-    var text = await res.text();
+    var text;
+    try {
+      var res = await fetch(url);
+      text = await res.text();
+    } catch (e) {
+      var res2 = await fetch('https://corsproxy.io?' + encodeURIComponent(url));
+      text = await res2.text();
+    }
+
     m3uCache = [];
     var cur = {};
 
@@ -120,7 +136,7 @@ async function loginM3U() {
     document.getElementById('app-screen').style.display = 'flex';
     renderM3UTab('live');
   } catch (e) {
-    setLoginStatus('Lista M3U bloqueada por CORS ou HTTP.', true);
+    setLoginStatus('Erro ao carregar M3U: ' + e.message, true);
   }
 }
 
@@ -134,7 +150,7 @@ function renderM3UTab(tab) {
 function renderCategories(cats) {
   var el = document.getElementById('cat-list');
   el.innerHTML = '<div class="cat-item active" onclick="selectCat(\'all\', this)">Todos (' + currentItems.length + ')</div>';
-  cats.forEach(function(c) {
+  (cats || []).forEach(function(c) {
     var div = document.createElement('div');
     div.className = 'cat-item';
     div.textContent = c.category_name;
@@ -181,9 +197,7 @@ async function openMedia(item) {
     document.getElementById('now-status').textContent = 'Buscando episódios...';
     try {
       var epUrl = session.dns + '/player_api.php?username=' + encodeURIComponent(session.user) + '&password=' + encodeURIComponent(session.pass) + '&action=get_series_info&series_id=' + item.series_id;
-      var res = await fetch(epUrl);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      var data = await res.json();
+      var data = await fetchSmartJson(epUrl);
       var rawEps = data.episodes || {};
       var list = [];
 
@@ -212,11 +226,10 @@ async function openMedia(item) {
       });
       document.getElementById('now-status').textContent = count > 0 ? 'Episódios disponíveis: ' + count : 'Nenhum episódio cadastrado.';
     } catch (e) {
-      document.getElementById('now-status').textContent = 'Erro episódios: ' + e.message;
+      document.getElementById('now-status').textContent = 'Erro ao carregar episódios: ' + e.message;
     }
   }
 }
-
 
 function stopPlayers() {
   var v = document.getElementById('video-el');
@@ -228,27 +241,11 @@ function stopPlayers() {
 
 function playStream(streamUrl, isLive) {
   var v = document.getElementById('video-el');
+  var extBtn = document.getElementById('btn-external');
+  extBtn.href = streamUrl;
+  extBtn.style.display = 'block';
+
   stopPlayers();
   document.getElementById('now-status').textContent = 'Conectando ao vídeo...';
 
   if (isLive && streamUrl.indexOf('.ts') !== -1 && typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
-    tsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: streamUrl });
-    tsPlayer.attachMediaElement(v);
-    tsPlayer.load();
-    tsPlayer.play();
-    document.getElementById('now-status').textContent = 'Reproduzindo ao vivo';
-    tsPlayer.on(mpegts.Events.ERROR, function() {
-      document.getElementById('now-status').textContent = 'Canal bloqueado pelo servidor (CORS/HTTP).';
-    });
-  } else {
-    v.src = streamUrl;
-    v.play().then(function() { document.getElementById('now-status').textContent = 'Reproduzindo'; })
-      .catch(function() { document.getElementById('now-status').textContent = 'Clique no play ou formato incompatível.'; });
-  }
-}
-
-function logout() {
-  stopPlayers();
-  document.getElementById('app-screen').style.display = 'none';
-  document.getElementById('login-screen').style.display = 'flex';
-}
