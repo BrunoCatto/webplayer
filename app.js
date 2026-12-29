@@ -3,7 +3,6 @@ let state = {
   server: '',
   user: '',
   pass: '',
-  proxy: '',
   activeTab: 'live',
   categories: { live: [], movies: [], series: [] },
   items: { live: [], movies: [], series: [] },
@@ -14,20 +13,14 @@ let state = {
 let hlsInstance = null;
 let mpegtsInstance = null;
 
-// Garante que os formulários nunca recarreguem a página
 document.addEventListener('DOMContentLoaded', () => {
   const xtreamForm = document.getElementById('xtream-form');
   const m3uForm = document.getElementById('m3u-form');
 
-  if (xtreamForm) {
-    xtreamForm.addEventListener('submit', handleXtreamLogin);
-  }
-  if (m3uForm) {
-    m3uForm.addEventListener('submit', handleM3ULogin);
-  }
+  if (xtreamForm) xtreamForm.addEventListener('submit', handleXtreamLogin);
+  if (m3uForm) m3uForm.addEventListener('submit', handleM3ULogin);
 });
 
-// Alternar abas na tela de login sem depender de event.target
 function switchLoginType(type) {
   document.getElementById('tab-xtream').classList.toggle('active', type === 'xtream');
   document.getElementById('tab-m3u').classList.toggle('active', type === 'm3u');
@@ -36,12 +29,11 @@ function switchLoginType(type) {
   document.getElementById('login-error').classList.add('hidden');
 }
 
+// Usa a Netlify Function nativa para contornar bloqueio HTTPS/HTTP e CORS
 function applyProxy(url) {
-  if (!state.proxy) return url;
-  return state.proxy + encodeURIComponent(url);
+  return `/.netlify/functions/proxy?url=${encodeURIComponent(url)}`;
 }
 
-// LOGIN XTREAM CODES
 async function handleXtreamLogin(e) {
   e.preventDefault();
   const btn = document.getElementById('btn-login-xtream');
@@ -58,28 +50,24 @@ async function handleXtreamLogin(e) {
   state.server = url;
   state.user = document.getElementById('xtream-user').value.trim();
   state.pass = document.getElementById('xtream-pass').value.trim();
-  state.proxy = document.getElementById('cors-proxy').value.trim();
   state.mode = 'xtream';
 
   try {
     const authUrl = applyProxy(`${state.server}/player_api.php?username=${encodeURIComponent(state.user)}&password=${encodeURIComponent(state.pass)}`);
     const res = await fetch(authUrl);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    
+    if (!res.ok) throw new Error(`Servidor retornou erro ${res.status}`);
+
     const data = await res.json();
     if (!data.user_info || Number(data.user_info.auth) !== 1) {
-      throw new Error('Usuário ou senha inválidos no servidor.');
+      throw new Error('Usuário ou senha inválidos.');
     }
 
-    btn.textContent = 'Carregando canais e filmes...';
+    btn.textContent = 'Carregando categorias e canais...';
     await loadXtreamData();
     enterApp();
   } catch (err) {
     console.error('Erro Xtream:', err);
-    const isHttpsBlock = window.location.protocol === 'https:' && state.server.startsWith('http://') && !state.proxy;
-    errBox.textContent = isHttpsBlock
-      ? 'Bloqueio HTTPS: Como o site está em HTTPS e o servidor IPTV é HTTP, preencha o campo "Proxy CORS" acima.'
-      : `Falha ao conectar: ${err.message || 'Verifique o DNS, usuário, senha ou Proxy CORS.'}`;
+    errBox.textContent = `Erro ao conectar: ${err.message}`;
     errBox.classList.remove('hidden');
   } finally {
     btn.disabled = false;
@@ -107,7 +95,6 @@ async function loadXtreamData() {
   state.items.series = serStr || [];
 }
 
-// LOGIN M3U
 async function handleM3ULogin(e) {
   e.preventDefault();
   const btn = document.getElementById('btn-login-m3u');
@@ -117,18 +104,17 @@ async function handleM3ULogin(e) {
   btn.textContent = 'Baixando lista...';
 
   const m3uUrl = document.getElementById('m3u-url').value.trim();
-  state.proxy = document.getElementById('m3u-proxy').value.trim();
   state.mode = 'm3u';
 
   try {
     const res = await fetch(applyProxy(m3uUrl));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`Erro ${res.status} ao baixar lista`);
     const text = await res.text();
     parseM3U(text);
     enterApp();
   } catch (err) {
     console.error('Erro M3U:', err);
-    errBox.textContent = 'Falha ao baixar lista M3U. Verifique o link ou preencha o campo Proxy CORS.';
+    errBox.textContent = `Falha ao baixar lista M3U: ${err.message}`;
     errBox.classList.remove('hidden');
   } finally {
     btn.disabled = false;
@@ -268,3 +254,14 @@ async function openMedia(item) {
   if (state.activeTab === 'series' && state.mode === 'xtream' && item.series_id) {
     videoWrapper.classList.add('hidden');
     epContainer.classList.remove('hidden');
+    epContainer.innerHTML = '<p>Carregando episódios...</p>';
+    modal.classList.remove('hidden');
+
+    const infoUrl = applyProxy(`${state.server}/player_api.php?username=${encodeURIComponent(state.user)}&password=${encodeURIComponent(state.pass)}&action=get_series_info&series_id=${item.series_id}`);
+    const data = await fetch(infoUrl).then(r => r.json());
+    const episodes = data.episodes || {};
+
+    let html = '';
+    Object.keys(episodes).forEach(season => {
+      episodes[season].forEach(ep => {
+        const streamUrl = `${state.server}/series/${state.user}/${state.pass}/${ep.id}.${ep.container_extension || 'mp4'}`;
