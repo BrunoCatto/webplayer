@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IPTV Universal Web Player</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="mpegts.min.js"></script>
+</head>
+<body>
+
+  <div id="login-screen">
+    <div class="login-card">
+      <div class="login-header">
+        <h1>IPTV <span>STREAM PLAYER</span></h1>
+        <p>Acesse com qualquer servidor Xtream Codes ou Lista M3U</p>
+      </div>
+
+      <div class="mode-switch">
+        <button type="button" class="mode-btn active" id="btn-xtream" onclick="setMode('xtream')">Xtream Codes</button>
+        <button type="button" class="mode-btn" id="btn-m3u" onclick="setMode('m3u')">Lista M3U</button>
+      </div>
+
+      <div id="form-xtream">
+        <div class="field">
+          <label>DNS / Servidor (http:// ou https://)</label>
+          <input type="text" id="x-dns" placeholder="http://servidor.com:8080">
+        </div>
+        <div class="field">
+          <label>Usuário</label>
+          <input type="text" id="x-user" placeholder="Digite seu usuário">
+        </div>
+        <div class="field">
+          <label>Senha</label>
+          <input type="password" id="x-pass" placeholder="Digite sua senha">
+        </div>
+        <button type="button" class="btn-connect" onclick="loginXtream()">Entrar no Player</button>
+      </div>
+
+      <div id="form-m3u" style="display: none;">
+        <div class="field">
+          <label>URL da Lista M3U / M3U8</label>
+          <input type="text" id="m3u-url" placeholder="http://.../get.php?username=...">
+        </div>
+        <button type="button" class="btn-connect" onclick="loginM3U()">Carregar Lista</button>
+      </div>
+
+      <div id="login-status">Pronto para conectar.</div>
+    </div>
+  </div>
+
+  <div id="app-screen">
+    <header>
+      <div class="logo">IPTV <span>PLAYER</span></div>
+      <nav class="tabs">
+        <button type="button" class="tab-btn active" onclick="switchTab('live', this)">TV ao Vivo</button>
+        <button type="button" class="tab-btn" onclick="switchTab('vod', this)">Filmes</button>
+        <button type="button" class="tab-btn" onclick="switchTab('series', this)">Séries</button>
+      </nav>
+      <div class="actions">
+        <input type="text" id="search-box" placeholder="Buscar título..." onkeyup="filterGrid()">
+        <button type="button" class="btn-logout" onclick="logout()">Sair</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar" id="cat-list"></aside>
+      <main class="content-grid" id="media-grid"></main>
+      <section class="player-area">
+        <video id="video-el" controls playsinline></video>
+        <div class="media-details">
+          <h3 id="now-title">Nenhum conteúdo selecionado</h3>
+          <p id="now-status">Escolha uma categoria e clique para reproduzir.</p>
+        </div>
+        <div id="seasons-episodes"></div>
+      </section>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
