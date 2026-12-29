@@ -4,40 +4,53 @@ $('m-close').onclick = () => { stopVid(); $('modal').classList.add('hidden'); };
 document.querySelectorAll('[data-ext]').forEach(b => b.onclick = () => extPlay(b.dataset.ext));
 
 async function openItem(item) {
-  $('m-title').textContent = item.name;
+  $('m-title').textContent = item.name || 'Reproduzindo';
   $('eps').classList.add('hidden');
   $('stage').classList.remove('hidden');
   $('p-status').textContent = '';
 
-  const sid = item.series_id || item.id;
-  if (app.tab === 'series' && app.mode === 'xt' && sid) {
+  const sid = item.series_id || item.stream_id || item.id;
+  if (app.tab === 'series' && app.mode === 'xt') {
     stopVid();
     $('stage').classList.add('hidden');
     $('eps').classList.remove('hidden');
-    $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Carregando episódios...</p>';
+    $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Buscando temporadas e episódios...</p>';
     $('modal').classList.remove('hidden');
 
+    if (!sid) {
+      $('eps').innerHTML = '<p style="color:#fca5a5;grid-column:1/-1;">ID da série não encontrado na lista.</p>';
+      return;
+    }
+
     try {
-      const res = await fetch(`${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${sid}`);
+      const api = `${app.url}/player_api.php?username=${encodeURIComponent(app.user)}&password=${encodeURIComponent(app.pass)}&action=get_series_info&series_id=${sid}`;
+      const res = await fetch(api);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       $('eps').innerHTML = '';
-      const epGroups = data.episodes || {};
-      const seasons = Array.isArray(epGroups) ? epGroups.map((_, i) => i) : Object.keys(epGroups);
 
-      seasons.forEach(s => {
-        if (!Array.isArray(epGroups[s])) return;
-        epGroups[s].forEach(ep => {
+      const epGroups = data.episodes || {};
+      const keys = Object.keys(epGroups);
+
+      keys.forEach(s => {
+        const list = Array.isArray(epGroups[s]) ? epGroups[s] : Object.values(epGroups[s] || {});
+        list.forEach(ep => {
+          const epId = ep.id || ep.stream_id;
+          if (!epId) return;
+          const ext = ep.container_extension || 'mp4';
           const b = document.createElement('button');
           b.type = 'button';
           b.textContent = `T${ep.season || s} E${ep.episode_num || ''} - ${ep.title || 'Episódio'}`;
-          b.onclick = () => play(`${app.url}/series/${app.user}/${app.pass}/${ep.id || ep.stream_id}.${ep.container_extension || 'mp4'}`, `${item.name} - ${b.textContent}`);
+          b.onclick = () => play(`${app.url}/series/${app.user}/${app.pass}/${epId}.${ext}`, `${item.name} - ${b.textContent}`);
           $('eps').appendChild(b);
         });
       });
 
-      if (!$('eps').children.length) $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio disponível.</p>';
+      if (!$('eps').children.length) {
+        $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio retornado pelo servidor para esta série.</p>';
+      }
     } catch (err) {
-      $('eps').innerHTML = `<p style="color:#fca5a5;grid-column:1/-1;">Erro: ${err.message}</p>`;
+      $('eps').innerHTML = `<p style="color:#fca5a5;grid-column:1/-1;">Erro ao carregar episódios: ${err.message}</p>`;
     }
     return;
   }
@@ -45,12 +58,14 @@ async function openItem(item) {
   let u = item.direct_url;
   if (!u && app.mode === 'xt') {
     const id = item.stream_id || item.id;
-    u = app.tab === 'live' ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8` : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
+    u = app.tab === 'live'
+      ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8`
+      : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
   }
   play(u, item.name);
 }
 
-function play(u, title, isFallback = false) {
+function play(u, title, triedTs = false) {
   app.stream = u;
   app.title = title;
   const eng = $('engine').value;
@@ -60,33 +75,45 @@ function play(u, title, isFallback = false) {
   $('eps').classList.add('hidden');
   $('stage').classList.remove('hidden');
   $('modal').classList.remove('hidden');
-  $('p-status').textContent = 'Conectando ao stream...';
+  $('p-status').textContent = 'Iniciando transmissão...';
   stopVid();
 
   $('stage').innerHTML = '<video id="vid" controls autoplay playsinline></video>';
   const v = $('vid');
   if (window.Plyr) plyr = new Plyr(v, { autoplay: true });
 
-  if (u.includes('.m3u8') && window.Hls && Hls.isSupported()) {
-    hls = new Hls({ enableWorker: true, lowLatencyMode: true });
-    hls.loadSource(u);
-    hls.attachMedia(v);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => { $('p-status').textContent = 'Reproduzindo (HLS)'; v.play().catch(() => {}); });
-    hls.on(Hls.Events.ERROR, (_, data) => {
-      if (data.fatal) {
-        if (!isFallback && u.endsWith('.m3u8')) play(u.replace(/\.m3u8$/, '.ts'), title, true);
-        else $('p-status').textContent = 'Bloqueado pelo navegador (CORS/Codec). Use VLC, MX Player ou Copiar Link abaixo.';
-      }
-    });
-  } else if (u.includes('.ts') && window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
-    ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: u });
-    ts.attachMediaElement(v);
-    ts.load();
-    ts.play().then(() => { $('p-status').textContent = 'Reproduzindo (MPEG-TS)'; }).catch(() => { $('p-status').textContent = 'Formato TS bloqueado no navegador. Use VLC ou MX Player.'; });
+  if (u.includes('.m3u8')) {
+    if (window.Hls && Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+      hls.loadSource(u);
+      hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { $('p-status').textContent = 'Ao Vivo (HLS)'; v.play().catch(() => {}); });
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (data.fatal) {
+          if (!triedTs && u.endsWith('.m3u8')) play(u.replace(/\.m3u8$/, '.ts'), title, true);
+          else $('p-status').textContent = 'Stream bloqueado pelo navegador. Clique em VLC, MX Player ou Copiar Link abaixo.';
+        }
+      });
+    } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+      v.src = u; v.play().catch(() => {});
+    } else {
+      $('p-status').textContent = 'Biblioteca HLS não carregou. Use os botões externos abaixo.';
+    }
+  } else if (u.includes('.ts')) {
+    if (window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
+      ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: u });
+      ts.attachMediaElement(v);
+      ts.load();
+      ts.play().then(() => { $('p-status').textContent = 'Ao Vivo (MPEG-TS)'; }).catch(() => {
+        $('p-status').textContent = 'Canal em formato TS não suportado no navegador. Use VLC ou MX Player abaixo.';
+      });
+    } else {
+      $('p-status').textContent = 'Canal em formato TS. Abra no VLC ou MX Player abaixo.';
+    }
   } else {
     v.src = u;
     v.onloadeddata = () => { $('p-status').textContent = 'Reproduzindo'; };
-    v.onerror = () => { $('p-status').textContent = 'Não foi possível reproduzir no navegador. Use VLC, MX Player ou copie o link.'; };
+    v.onerror = () => { $('p-status').textContent = 'Erro ao abrir vídeo no navegador. Use VLC ou Copiar Link abaixo.'; };
     v.play().catch(() => {});
   }
 }
