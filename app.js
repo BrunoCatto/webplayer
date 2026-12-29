@@ -3,11 +3,20 @@ var currentTab = 'live';
 var session = { dns: '', user: '', pass: '' };
 var currentItems = [];
 var m3uCache = [];
+var hlsPlayer = null;
 var tsPlayer = null;
 
-function proxy(targetUrl) {
-  return window.location.origin + '/proxy?url=' + encodeURIComponent(targetUrl);
-}
+window.onload = function() {
+  var saved = localStorage.getItem('iptv_last_login');
+  if (saved) {
+    try {
+      var obj = JSON.parse(saved);
+      document.getElementById('x-dns').value = obj.dns || '';
+      document.getElementById('x-user').value = obj.user || '';
+      document.getElementById('x-pass').value = obj.pass || '';
+    } catch (e) {}
+  }
+};
 
 function setMode(m) {
   mode = m;
@@ -29,22 +38,24 @@ async function loginXtream() {
   var pass = document.getElementById('x-pass').value.trim();
 
   if (!dns || !user || !pass) return setLoginStatus('Preencha DNS, usuário e senha.', true);
-  if (dns.indexOf('http://') !== 0 && dns.indexOf('https://') !== 0) dns = 'http://' + dns;
+  if (dns.indexOf('http://') !== 0 && dns.indexOf('https://') !== 0) dns = 'https://' + dns;
 
   setLoginStatus('Conectando ao servidor...', false);
   try {
     var api = dns + '/player_api.php?username=' + encodeURIComponent(user) + '&password=' + encodeURIComponent(pass);
-    var res = await fetch(proxy(api));
+    var res = await fetch(api);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var data = await res.json();
     if (!data.user_info || data.user_info.auth !== 1) return setLoginStatus('Usuário ou senha inválidos.', true);
 
     session = { dns: dns, user: user, pass: pass };
+    localStorage.setItem('iptv_last_login', JSON.stringify(session));
+
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('app-screen').style.display = 'flex';
     loadXtreamTab('live');
   } catch (e) {
-    setLoginStatus('Falha ao conectar: ' + e.message, true);
+    setLoginStatus('Servidor não compatível com Web Player direto (CORS ou HTTP).', true);
   }
 }
 
@@ -67,15 +78,15 @@ async function loadXtreamTab(tab) {
 
   try {
     var results = await Promise.all([
-      fetch(proxy(base + '&action=' + actCat)),
-      fetch(proxy(base + '&action=' + actStr))
+      fetch(base + '&action=' + actCat),
+      fetch(base + '&action=' + actStr)
     ]);
     var cats = await results[0].json();
     currentItems = await results[1].json();
     renderCategories(cats);
     renderGrid(currentItems.slice(0, 120));
   } catch (e) {
-    catList.innerHTML = '<div class="cat-item">Erro ao carregar</div>';
+    catList.innerHTML = '<div class="cat-item">Erro ao carregar lista</div>';
   }
 }
 
@@ -85,7 +96,7 @@ async function loginM3U() {
   setLoginStatus('Baixando lista M3U...', false);
 
   try {
-    var res = await fetch(proxy(url));
+    var res = await fetch(url);
     var text = await res.text();
     m3uCache = [];
     var cur = {};
@@ -110,7 +121,7 @@ async function loginM3U() {
     document.getElementById('app-screen').style.display = 'flex';
     renderM3UTab('live');
   } catch (e) {
-    setLoginStatus('Erro M3U: ' + e.message, true);
+    setLoginStatus('Lista M3U bloqueada por CORS ou HTTP.', true);
   }
 }
 
@@ -163,15 +174,15 @@ async function openMedia(item) {
   epBox.style.display = 'none';
   epBox.innerHTML = '';
 
-  if (mode === 'm3u') return playStream(proxy(item.direct_url), item.type === 'live');
-  if (currentTab === 'live') return playStream(proxy(session.dns + '/live/' + session.user + '/' + session.pass + '/' + item.stream_id + '.ts'), true);
-  if (currentTab === 'vod') return playStream(proxy(session.dns + '/movie/' + session.user + '/' + session.pass + '/' + item.stream_id + '.' + (item.container_extension || 'mp4')), false);
+  if (mode === 'm3u') return playStream(item.direct_url, item.type === 'live');
+  if (currentTab === 'live') return playStream(session.dns + '/live/' + session.user + '/' + session.pass + '/' + item.stream_id + '.ts', true);
+  if (currentTab === 'vod') return playStream(session.dns + '/movie/' + session.user + '/' + session.pass + '/' + item.stream_id + '.' + (item.container_extension || 'mp4'), false);
 
   if (currentTab === 'series') {
     document.getElementById('now-status').textContent = 'Buscando episódios...';
     try {
       var epUrl = session.dns + '/player_api.php?username=' + encodeURIComponent(session.user) + '&password=' + encodeURIComponent(session.pass) + '&action=get_series_info&series_id=' + item.series_id;
-      var res = await fetch(proxy(epUrl));
+      var res = await fetch(epUrl);
       var data = await res.json();
       var rawEps = data.episodes || {};
       var list = [];
@@ -195,44 +206,38 @@ async function openMedia(item) {
         btn.textContent = 'T' + (ep._s || '1') + ' E' + (ep.episode_num || count) + ' - ' + (ep.title || 'Episódio');
         btn.onclick = function() {
           var ext = ep.container_extension || 'mp4';
-          playStream(proxy(session.dns + '/series/' + session.user + '/' + session.pass + '/' + ep.id + '.' + ext), false);
+          playStream(session.dns + '/series/' + session.user + '/' + session.pass + '/' + ep.id + '.' + ext, false);
         };
         epBox.appendChild(btn);
       });
       document.getElementById('now-status').textContent = count > 0 ? 'Episódios disponíveis: ' + count : 'Nenhum episódio encontrado.';
     } catch (e) {
-      document.getElementById('now-status').textContent = 'Erro ao carregar episódios: ' + e.message;
+      document.getElementById('now-status').textContent = 'Erro ao carregar episódios.';
     }
   }
 }
 
-function playStream(streamUrl, isLive) {
+function stopPlayers() {
   var v = document.getElementById('video-el');
+  if (hlsPlayer) { hlsPlayer.destroy(); hlsPlayer = null; }
   if (tsPlayer) { tsPlayer.destroy(); tsPlayer = null; }
   v.pause();
   v.removeAttribute('src');
   v.load();
+}
+
+function playStream(streamUrl, isLive) {
+  var v = document.getElementById('video-el');
+  stopPlayers();
   document.getElementById('now-status').textContent = 'Conectando ao vídeo...';
 
-  if (isLive && typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
+  if (isLive && streamUrl.indexOf('.ts') !== -1 && typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
     tsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: streamUrl });
     tsPlayer.attachMediaElement(v);
     tsPlayer.load();
     tsPlayer.play();
-    document.getElementById('now-status').textContent = 'Reproduzindo ao vivo';
-    tsPlayer.on(mpegts.Events.ERROR, function(t, d) {
-      document.getElementById('now-status').textContent = 'Erro no stream: ' + t + ' (' + d + ')';
+    document.getElementById('now-status').textContent = 'Reproduzindo ao vivo (TS)';
+    tsPlayer.on(mpegts.Events.ERROR, function() {
+      // Fallback automático para .m3u8 se o servidor bloquear .ts no navegador
+      playHlsFallback(streamUrl.replace('.ts', '.m3u8'));
     });
-  } else {
-    v.src = streamUrl;
-    v.play().then(function() { document.getElementById('now-status').textContent = 'Reproduzindo'; })
-      .catch(function() { document.getElementById('now-status').textContent = 'Clique no play para iniciar.'; });
-  }
-}
-
-function logout() {
-  if (tsPlayer) { tsPlayer.destroy(); tsPlayer = null; }
-  document.getElementById('video-el').pause();
-  document.getElementById('app-screen').style.display = 'none';
-  document.getElementById('login-screen').style.display = 'flex';
-}
