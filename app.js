@@ -1,11 +1,22 @@
 const app = { mode: 'xt', url: '', user: '', pass: '', tab: 'live', cat: 'all', cats: {}, items: {} };
 const $ = id => document.getElementById(id);
 
-$('t-xt').onclick = () => { $('t-xt').classList.add('active'); $('t-m3u').classList.remove('active'); $('f-xt').classList.remove('hidden'); $('f-m3u').classList.add('hidden'); $('err').classList.add('hidden'); };
-$('t-m3u').onclick = () => { $('t-m3u').classList.add('active'); $('t-xt').classList.remove('active'); $('f-m3u').classList.remove('hidden'); $('f-xt').classList.add('hidden'); $('err').classList.add('hidden'); };
+$('t-xt').onclick = () => {
+  $('t-xt').classList.add('active'); $('t-m3u').classList.remove('active');
+  $('f-xt').classList.remove('hidden'); $('f-m3u').classList.add('hidden');
+  $('err').classList.add('hidden');
+};
+
+$('t-m3u').onclick = () => {
+  $('t-m3u').classList.add('active'); $('t-xt').classList.remove('active');
+  $('f-m3u').classList.remove('hidden'); $('f-xt').classList.add('hidden');
+  $('err').classList.add('hidden');
+};
 
 function netErr(target, err) {
-  if (location.protocol === 'https:' && target.startsWith('http://')) return 'Bloqueio HTTPS: Use o link https:// do servidor IPTV.';
+  if (location.protocol === 'https:' && target.startsWith('http://')) {
+    return 'Bloqueio HTTPS: Use o link https:// do servidor IPTV.';
+  }
   return err.name === 'TypeError' ? 'O servidor recusou a conexão direta (CORS ou offline).' : err.message;
 }
 
@@ -35,8 +46,13 @@ $('f-xt').onsubmit = async e => {
     $('login-screen').classList.add('hidden');
     $('app-screen').classList.remove('hidden');
     setTab('live');
-  } catch (err) { $('err').textContent = netErr(app.url, err); $('err').classList.remove('hidden'); }
-  finally { $('btn-xt').disabled = false; $('btn-xt').textContent = 'Conectar Diretamente'; }
+  } catch (err) {
+    $('err').textContent = netErr(app.url, err);
+    $('err').classList.remove('hidden');
+  } finally {
+    $('btn-xt').disabled = false;
+    $('btn-xt').textContent = 'Conectar Diretamente';
+  }
 };
 
 $('f-m3u').onsubmit = async e => {
@@ -54,19 +70,31 @@ $('f-m3u').onsubmit = async e => {
     for (const raw of txt.split(/\r?\n/)) {
       const l = raw.trim();
       if (l.startsWith('#EXTINF:')) {
-        cur = { name: l.split(',').pop().trim() || 'Sem título', stream_icon: (l.match(/tvg-logo="([^"]*)"/i) || [])[1] || '', category_id: (l.match(/group-title="([^"]*)"/i) || [])[1] || 'Geral' };
+        cur = {
+          name: l.split(',').pop().trim() || 'Sem título',
+          stream_icon: (l.match(/tvg-logo="([^"]*)"/i) || [])[1] || '',
+          category_id: (l.match(/group-title="([^"]*)"/i) || [])[1] || 'Geral'
+        };
       } else if (/^https?:\/\//i.test(l)) {
         cur.direct_url = l;
         const t = /\/movie\/|\.(mp4|mkv)$/i.test(l) ? 'movies' : (/\/series\//i.test(l) ? 'series' : 'live');
-        sets[t].add(cur.category_id); app.items[t].push({ ...cur });
+        sets[t].add(cur.category_id);
+        app.items[t].push({ ...cur });
       }
     }
-    ['live', 'movies', 'series'].forEach(t => app.cats[t] = [...sets[t]].map(c => ({ category_id: c, category_name: c })));
+    ['live', 'movies', 'series'].forEach(t => {
+      app.cats[t] = [...sets[t]].map(c => ({ category_id: c, category_name: c }));
+    });
     $('login-screen').classList.add('hidden');
     $('app-screen').classList.remove('hidden');
     setTab('live');
-  } catch (err) { $('err').textContent = netErr(m3uUrl, err); $('err').classList.remove('hidden'); }
-  finally { $('btn-m3u').disabled = false; $('btn-m3u').textContent = 'Carregar Lista M3U'; }
+  } catch (err) {
+    $('err').textContent = netErr(m3uUrl, err);
+    $('err').classList.remove('hidden');
+  } finally {
+    $('btn-m3u').disabled = false;
+    $('btn-m3u').textContent = 'Carregar Lista M3U';
+  }
 };
 
 document.querySelectorAll('.nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
@@ -81,7 +109,12 @@ function setTab(t) {
   const addLi = (id, name) => {
     const li = document.createElement('li'); li.textContent = name;
     if (app.cat === id) li.classList.add('active');
-    li.onclick = () => { app.cat = id; document.querySelectorAll('#cats li').forEach(el => el.classList.remove('active')); li.classList.add('active'); renderGrid(); };
+    li.onclick = () => {
+      app.cat = id;
+      document.querySelectorAll('#cats li').forEach(el => el.classList.remove('active'));
+      li.classList.add('active');
+      renderGrid();
+    };
     box.appendChild(li);
   };
   addLi('all', 'Todos');
@@ -92,13 +125,23 @@ function setTab(t) {
 function renderGrid() {
   const g = $('grid'); g.innerHTML = '';
   const q = $('search').value.toLowerCase();
-  const list = (app.items[app.tab] || []).filter(i => (app.cat === 'all' || String(i.category_id) === app.cat) && (!q || (i.name || '').toLowerCase().includes(q)));
+  const list = (app.items[app.tab] || []).filter(i =>
+    (app.cat === 'all' || String(i.category_id) === app.cat) &&
+    (!q || (i.name || '').toLowerCase().includes(q))
+  );
   const fb = "data:image/svg+xml,%3Csvg xmlns='http://w3.org' width='200' height='300' fill='%231e2436'%3E%3Crect width='100%25' height='100%25'/%3E%3Ctext x='50%25' y='50%25' fill='%2394a3b8' font-family='sans-serif' font-size='14' text-anchor='middle'%3ESem Capa%3C/text%3E%3C/svg%3E";
   list.slice(0, 200).forEach(item => {
-    const d = document.createElement('div'); d.className = 'card' + (app.tab === 'live' ? ' live' : '');
-    const img = document.createElement('img'); img.src = item.stream_icon || item.cover || fb; img.loading = 'lazy'; img.onerror = () => { img.src = fb; };
-    const t = document.createElement('div'); t.textContent = item.name;
-    d.append(img, t); d.onclick = () => openItem(item); g.appendChild(d);
+    const d = document.createElement('div');
+    d.className = 'card' + (app.tab === 'live' ? ' live' : '');
+    const img = document.createElement('img');
+    img.src = item.stream_icon || item.cover || fb;
+    img.loading = 'lazy';
+    img.onerror = () => { img.src = fb; };
+    const t = document.createElement('div');
+    t.textContent = item.name;
+    d.append(img, t);
+    d.onclick = () => openItem(item);
+    g.appendChild(d);
   });
 }
 
@@ -148,9 +191,15 @@ async function openItem(item) {
   let u = item.direct_url;
   if (!u && app.mode === 'xt') {
     const id = item.stream_id || item.id;
-    u = app.tab === 'live'
-      ? `${app.url}/live/${app.user}/${app.pass}/${id}.m3u8`
-      : `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
+    const eng = $('engine') ? $('engine').value : 'internal';
+
+    if (app.tab === 'live') {
+      const liveBase = (eng !== 'internal') ? app.url.replace(/^https:\/\//i, 'http://') : app.url;
+      const ext = (eng === 'vlc' || eng === 'mx') ? 'ts' : 'm3u8';
+      u = `${liveBase}/live/${app.user}/${app.pass}/${id}.${ext}`;
+    } else {
+      u = `${app.url}/movie/${app.user}/${app.pass}/${id}.${item.container_extension || 'mp4'}`;
+    }
   }
   launchPlayer(u, item.name);
 }
@@ -164,7 +213,6 @@ function launchPlayer(streamUrl, title) {
     return;
   }
 
-  // Se escolher VLC ou MX Player no PC, baixa o arquivo .m3u que abre direto no VLC/MPV/PotPlayer
   if ((eng === 'vlc' || eng === 'mx') && !isMobile) {
     const m3u = `#EXTM3U\n#EXTINF:-1,${title}\n${streamUrl}\n`;
     const blob = new Blob([m3u], { type: 'audio/x-mpegurl' });
@@ -177,18 +225,16 @@ function launchPlayer(streamUrl, title) {
     return;
   }
 
-  // No celular (Android / iPhone), dispara o app instalado
   if (eng === 'vlc') {
     location.href = 'vlc://' + streamUrl;
     return;
   }
+
   if (eng === 'mx') {
     const clean = streamUrl.replace(/^https?:\/\//i, '');
     location.href = `intent://${clean}#Intent;scheme=${streamUrl.startsWith('https') ? 'https' : 'http'};package=com.mxtech.videoplayer.ad;end`;
     return;
   }
 
-  // Padrão: abre na nova aba watch.html
   window.open(`watch.html?url=${encodeURIComponent(streamUrl)}&title=${encodeURIComponent(title)}`, '_blank');
 }
-
