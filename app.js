@@ -1,295 +1,278 @@
-var mode = 'xtream';
-var currentTab = 'live';
-var session = { dns: '', user: '', pass: '' };
-var currentItems = [];
-var m3uCache = [];
-var tsPlayer = null;
+lucide.createIcons();
 
-window.onload = function() {
-  var saved = localStorage.getItem('iptv_last_login');
-  if (saved) {
-    try {
-      var obj = JSON.parse(saved);
-      document.getElementById('x-dns').value = obj.dns || '';
-      document.getElementById('x-user').value = obj.user || '';
-      document.getElementById('x-pass').value = obj.pass || '';
-    } catch (e) {}
-  }
+let state = {
+  mode: 'xtream', // 'xtream' ou 'm3u'
+  server: '',
+  user: '',
+  pass: '',
+  proxy: '',
+  activeTab: 'live', // 'live', 'movies', 'series'
+  categories: { live: [], movies: [], series: [] },
+  items: { live: [], movies: [], series: [] },
+  currentCategory: 'all',
+  currentStreamUrl: ''
 };
 
-function setMode(m) {
-  mode = m;
-  document.getElementById('btn-xtream').classList.toggle('active', m === 'xtream');
-  document.getElementById('btn-m3u').classList.toggle('active', m === 'm3u');
-  document.getElementById('form-xtream').style.display = m === 'xtream' ? 'block' : 'none';
-  document.getElementById('form-m3u').style.display = m === 'm3u' ? 'block' : 'none';
+let hlsInstance = null;
+let mpegtsInstance = null;
+
+// Alternar abas na tela de login
+function switchLoginType(type) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('xtream-form').classList.toggle('hidden', type !== 'xtream');
+  document.getElementById('m3u-form').classList.toggle('hidden', type !== 'm3u');
 }
 
-function setLoginStatus(text, isErr) {
-  var el = document.getElementById('login-status');
-  el.textContent = text;
-  el.className = isErr ? 'status-err' : '';
+// Helper para aplicar Proxy CORS se preenchido
+function applyProxy(url) {
+  if (!state.proxy) return url;
+  return state.proxy + encodeURIComponent(url);
 }
 
-async function fetchSmartJson(url) {
-  var res = await fetch(url);
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return await res.json();
-}
+// LOGIN XTREAM CODES
+async function handleXtreamLogin(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btn-login-xtream');
+  const errBox = document.getElementById('login-error');
+  errBox.classList.add('hidden');
+  btn.textContent = 'Conectando...';
 
-async function loginXtream() {
-  var dns = document.getElementById('x-dns').value.trim().replace(/\/+$/, '');
-  var user = document.getElementById('x-user').value.trim();
-  var pass = document.getElementById('x-pass').value.trim();
+  let url = document.getElementById('xtream-url').value.trim().replace(/\/$/, '');
+  state.server = url;
+  state.user = document.getElementById('xtream-user').value.trim();
+  state.pass = document.getElementById('xtream-pass').value.trim();
+  state.proxy = document.getElementById('cors-proxy').value.trim();
+  state.mode = 'xtream';
 
-  if (!dns || !user || !pass) return setLoginStatus('Preencha DNS, usuário e senha.', true);
-  if (dns.indexOf('http://') !== 0 && dns.indexOf('https://') !== 0) dns = 'https://' + dns;
-
-  setLoginStatus('Conectando ao servidor...', false);
   try {
-    var api = dns + '/player_api.php?username=' + encodeURIComponent(user) + '&password=' + encodeURIComponent(pass);
-    var data = await fetchSmartJson(api);
-    if (!data.user_info || data.user_info.auth !== 1) return setLoginStatus('Usuário ou senha inválidos.', true);
+    const authUrl = applyProxy(`${state.server}/player_api.php?username=${state.user}&password=${state.pass}`);
+    const res = await fetch(authUrl);
+    const data = await res.json();
 
-    session = { dns: dns, user: user, pass: pass };
-    localStorage.setItem('iptv_last_login', JSON.stringify(session));
+    if (!data.user_info || data.user_info.auth !== 1) {
+      throw new Error('Usuário ou senha inválidos.');
+    }
 
-    document.getElementById('login-screen').style.display = 'none';
-    document.getElementById('app-screen').style.display = 'flex';
-    loadXtreamTab('live');
-  } catch (e) {
-    setLoginStatus('Falha ao conectar: ' + e.message, true);
+    await loadXtreamData();
+    enterApp();
+  } catch (err) {
+    errBox.textContent = 'Erro ao conectar: Verifique os dados ou adicione um Proxy CORS (caso o servidor seja HTTP).';
+    errBox.classList.remove('hidden');
+  } finally {
+    btn.textContent = 'Conectar ao Servidor';
   }
 }
 
-async function switchTab(tab, btn) {
-  currentTab = tab;
-  document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
-  btn.classList.add('active');
-  document.getElementById('seasons-episodes').style.display = 'none';
+async function loadXtreamData() {
+  const base = `${state.server}/player_api.php?username=${state.user}&password=${state.pass}`;
+  const [liveCat, vodCat, serCat, liveStr, vodStr, serStr] = await Promise.all([
+    fetch(applyProxy(`${base}&action=get_live_categories`)).then(r => r.json()),
+    fetch(applyProxy(`${base}&action=get_vod_categories`)).then(r => r.json()),
+    fetch(applyProxy(`${base}&action=get_series_categories`)).then(r => r.json()),
+    fetch(applyProxy(`${base}&action=get_live_streams`)).then(r => r.json()),
+    fetch(applyProxy(`${base}&action=get_vod_streams`)).then(r => r.json()),
+    fetch(applyProxy(`${base}&action=get_series`)).then(r => r.json())
+  ]);
 
-  if (mode === 'xtream') await loadXtreamTab(tab);
-  else renderM3UTab(tab);
+  state.categories.live = liveCat || [];
+  state.categories.movies = vodCat || [];
+  state.categories.series = serCat || [];
+
+  state.items.live = liveStr || [];
+  state.items.movies = vodStr || [];
+  state.items.series = serStr || [];
 }
 
-async function loadXtreamTab(tab) {
-  var catList = document.getElementById('cat-list');
-  catList.innerHTML = '<div class="cat-item">Carregando...</div>';
-  var actCat = tab === 'live' ? 'get_live_categories' : (tab === 'vod' ? 'get_vod_categories' : 'get_series_categories');
-  var actStr = tab === 'live' ? 'get_live_streams' : (tab === 'vod' ? 'get_vod_streams' : 'get_series');
-  var base = session.dns + '/player_api.php?username=' + encodeURIComponent(session.user) + '&password=' + encodeURIComponent(session.pass);
+// LOGIN M3U
+async function handleM3ULogin(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btn-login-m3u');
+  const errBox = document.getElementById('login-error');
+  errBox.classList.add('hidden');
+  btn.textContent = 'Baixando lista...';
+
+  const m3uUrl = document.getElementById('m3u-url').value.trim();
+  state.proxy = document.getElementById('m3u-proxy').value.trim();
+  state.mode = 'm3u';
 
   try {
-    var results = await Promise.all([
-      fetchSmartJson(base + '&action=' + actCat),
-      fetchSmartJson(base + '&action=' + actStr)
-    ]);
-    renderCategories(results[0]);
-    currentItems = results[1];
-    renderGrid(currentItems.slice(0, 120));
-  } catch (e) {
-    catList.innerHTML = '<div class="cat-item">Erro ao carregar lista</div>';
+    const res = await fetch(applyProxy(m3uUrl));
+    const text = await res.text();
+    parseM3U(text);
+    enterApp();
+  } catch (err) {
+    errBox.textContent = 'Falha ao baixar lista M3U. Tente preencher o campo Proxy CORS.';
+    errBox.classList.remove('hidden');
+  } finally {
+    btn.textContent = 'Carregar Lista M3U';
   }
 }
-async function loginM3U() {
-  var url = document.getElementById('m3u-url').value.trim();
-  if (!url) return setLoginStatus('Cole o link M3U.', true);
-  setLoginStatus('Baixando lista M3U...', false);
 
-  try {
-    var res = await fetch(url);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    var text = await res.text();
+function parseM3U(content) {
+  const lines = content.split('\n');
+  const catSet = { live: new Set(), movies: new Set(), series: new Set() };
+  state.items = { live: [], movies: [], series: [] };
 
-    m3uCache = [];
-    var cur = {};
-
-    text.split('\n').forEach(function(line) {
-      line = line.trim();
-      if (line.indexOf('#EXTINF:') === 0) {
-        cur = {
-          name: line.split(',').pop() || 'Canal',
-          stream_icon: (line.split('tvg-logo="')[1] || '').split('"')[0],
-          category_name: (line.split('group-title="')[1] || '').split('"')[0] || 'Geral'
-        };
-      } else if (line.indexOf('http') === 0) {
-        cur.direct_url = line;
-        cur.type = line.indexOf('/movie/') !== -1 ? 'vod' : (line.indexOf('/series/') !== -1 ? 'series' : 'live');
-        m3uCache.push(cur);
+  let currentItem = {};
+  for (let line of lines) {
+    line = line.trim();
+    if (line.startsWith('#EXTINF:')) {
+      const nameMatch = line.split(',').pop();
+      const logoMatch = line.match(/tvg-logo="([^"]*)"/);
+      const groupMatch = line.match(/group-title="([^"]*)"/);
+      currentItem = {
+        name: nameMatch || 'Sem título',
+        stream_icon: logoMatch ? logoMatch[1] : '',
+        category_id: groupMatch ? groupMatch[1] : 'Geral'
+      };
+    } else if (line.startsWith('http')) {
+      currentItem.direct_url = line;
+      const lowerUrl = line.toLowerCase();
+      let type = 'live';
+      if (lowerUrl.includes('/movie/') || lowerUrl.endsWith('.mp4') || lowerUrl.endsWith('.mkv')) {
+        type = 'movies';
+      } else if (lowerUrl.includes('/series/')) {
+        type = 'series';
       }
-    });
-
-    if (!m3uCache.length) return setLoginStatus('Lista M3U vazia ou inválida.', true);
-    document.getElementById('login-screen').style.display = 'none';
-    document.getElementById('app-screen').style.display = 'flex';
-    renderM3UTab('live');
-  } catch (e) {
-    setLoginStatus('Erro ao carregar M3U: ' + e.message, true);
-  }
-}
-
-function renderM3UTab(tab) {
-  currentItems = m3uCache.filter(function(i) { return i.type === tab; });
-  var groups = Array.from(new Set(currentItems.map(function(i) { return i.category_name; })));
-  renderCategories(groups.map(function(g) { return { category_id: g, category_name: g }; }));
-  renderGrid(currentItems.slice(0, 120));
-}
-
-function renderCategories(cats) {
-  var el = document.getElementById('cat-list');
-  el.innerHTML = '<div class="cat-item active" onclick="selectCat(\'all\', this)">Todos (' + currentItems.length + ')</div>';
-  (cats || []).forEach(function(c) {
-    var div = document.createElement('div');
-    div.className = 'cat-item';
-    div.textContent = c.category_name;
-    div.onclick = function() { selectCat(c.category_id, div); };
-    el.appendChild(div);
-  });
-}
-
-function selectCat(id, el) {
-  document.querySelectorAll('.cat-item').forEach(function(c) { c.classList.remove('active'); });
-  el.classList.add('active');
-  if (id === 'all') renderGrid(currentItems.slice(0, 150));
-  else renderGrid(currentItems.filter(function(i) { return mode === 'xtream' ? i.category_id == id : i.category_name === id; }));
-}
-
-function filterGrid() {
-  var q = document.getElementById('search-box').value.toLowerCase();
-  renderGrid(currentItems.filter(function(i) { return (i.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 100));
-}
-
-function renderGrid(list) {
-  var grid = document.getElementById('media-grid');
-  grid.innerHTML = '';
-  list.forEach(function(item) {
-    var card = document.createElement('div');
-    card.className = 'media-card';
-    card.innerHTML = '<img src="' + (item.stream_icon || item.cover || '') + '" onerror="this.style.display=\'none\'"><div>' + item.name + '</div>';
-    card.onclick = function() { openMedia(item); };
-    grid.appendChild(card);
-  });
-}
-
-async function openMedia(item) {
-  document.getElementById('now-title').textContent = item.name;
-  var epBox = document.getElementById('seasons-episodes');
-  epBox.style.display = 'none';
-  epBox.innerHTML = '';
-
-  if (mode === 'm3u') return playStream(item.direct_url, item.type === 'live');
-  if (currentTab === 'live') return playStream(session.dns + '/live/' + session.user + '/' + session.pass + '/' + item.stream_id + '.ts', true);
-  if (currentTab === 'vod') return playStream(session.dns + '/movie/' + session.user + '/' + session.pass + '/' + item.stream_id + '.' + (item.container_extension || 'mp4'), false);
-
-  if (currentTab === 'series') {
-    document.getElementById('now-status').textContent = 'Buscando episódios...';
-    try {
-      var epUrl = session.dns + '/player_api.php?username=' + encodeURIComponent(session.user) + '&password=' + encodeURIComponent(session.pass) + '&action=get_series_info&series_id=' + item.series_id;
-      var data = await fetchSmartJson(epUrl);
-      var rawEps = data.episodes || {};
-      var list = [];
-
-      if (Array.isArray(rawEps)) {
-        rawEps.forEach(function(x) { if (Array.isArray(x)) list = list.concat(x); else if (x && x.id) list.push(x); });
-      } else {
-        Object.keys(rawEps).forEach(function(s) {
-          var arr = Array.isArray(rawEps[s]) ? rawEps[s] : Object.values(rawEps[s] || {});
-          arr.forEach(function(ep) { ep._s = s; list.push(ep); });
-        });
-      }
-
-      epBox.style.display = 'block';
-      var count = 0;
-      list.forEach(function(ep) {
-        if (!ep || !ep.id) return;
-        count++;
-        var btn = document.createElement('button');
-        btn.className = 'ep-btn';
-        btn.textContent = 'T' + (ep._s || '1') + ' E' + (ep.episode_num || count) + ' - ' + (ep.title || 'Episódio');
-        btn.onclick = function() {
-          var ext = ep.container_extension || 'mp4';
-          playStream(session.dns + '/series/' + session.user + '/' + session.pass + '/' + ep.id + '.' + ext, false);
-        };
-        epBox.appendChild(btn);
-      });
-      document.getElementById('now-status').textContent = count > 0 ? 'Episódios disponíveis: ' + count : 'Nenhum episódio cadastrado.';
-    } catch (e) {
-      document.getElementById('now-status').textContent = 'Erro ao carregar episódios: ' + e.message;
+      catSet[type].add(currentItem.category_id);
+      state.items[type].push({ ...currentItem });
+      currentItem = {};
     }
   }
-}
 
-function stopPlayers() {
-  var v = document.getElementById('video-el');
-  if (tsPlayer) { tsPlayer.destroy(); tsPlayer = null; }
-  v.pause();
-  v.removeAttribute('src');
-  v.load();
-}
-
-var currentStreamUrl = '';
-var currentStreamTitle = 'Canal IPTV';
-
-function playStream(streamUrl, isLive) {
-  currentStreamUrl = streamUrl;
-  currentStreamTitle = document.getElementById('now-title').textContent || 'Canal IPTV';
-  var v = document.getElementById('video-el');
-  var extBox = document.getElementById('external-actions');
-
-  extBox.style.display = 'flex';
-
-  stopPlayers();
-  document.getElementById('now-status').textContent = 'Conectando ao vídeo...';
-
-  var canMpegts = isLive && streamUrl.indexOf('.ts') !== -1 && typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback;
-
-  if (canMpegts) {
-    tsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: streamUrl });
-    tsPlayer.attachMediaElement(v);
-    tsPlayer.load();
-    tsPlayer.play();
-    document.getElementById('now-status').textContent = 'Reproduzindo ao vivo (TS)';
-    tsPlayer.on(mpegts.Events.ERROR, function() {
-      document.getElementById('now-status').textContent = 'Bloqueado no navegador. Clique em "Abrir no VLC / Player" abaixo:';
-    });
-  } else {
-    v.src = streamUrl;
-    v.play().then(function() {
-      document.getElementById('now-status').textContent = 'Reproduzindo';
-    }).catch(function() {
-      document.getElementById('now-status').textContent = 'Clique no play ou use o botão laranja abaixo:';
-    });
-  }
-}
-
-function openInExternalPlayer() {
-  if (!currentStreamUrl) return;
-  var m3uContent = '#EXTM3U\n#EXTINF:-1,' + currentStreamTitle + '\n' + currentStreamUrl;
-  var blob = new Blob([m3uContent], { type: 'audio/x-mpegurl' });
-  var blobUrl = URL.createObjectURL(blob);
-
-  var a = document.createElement('a');
-  a.href = blobUrl;
-  a.download = 'assistir.m3u';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(function() { URL.revokeObjectURL(blobUrl); }, 2000);
-}
-
-function copyStreamUrl() {
-  if (!currentStreamUrl) return;
-  navigator.clipboard.writeText(currentStreamUrl).then(function() {
-    var btn = document.getElementById('btn-copy');
-    btn.textContent = 'Copiado!';
-    setTimeout(function() { btn.textContent = 'Copiar Link'; }, 2000);
+  ['live', 'movies', 'series'].forEach(type => {
+    state.categories[type] = Array.from(catSet[type]).map(c => ({ category_id: c, category_name: c }));
   });
+}
+
+function enterApp() {
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('app-screen').classList.remove('hidden');
+  switchCategoryTab('live');
 }
 
 function logout() {
-  stopPlayers();
-  currentStreamUrl = '';
-  document.getElementById('external-actions').style.display = 'none';
-  document.getElementById('app-screen').style.display = 'none';
-  document.getElementById('login-screen').style.display = 'flex';
+  stopPlayback();
+  location.reload();
 }
+
+// NAVEGAÇÃO ENTRE CANAIS, FILMES E SÉRIES
+function switchCategoryTab(tab) {
+  state.activeTab = tab;
+  state.currentCategory = 'all';
+
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+
+  renderCategories();
+  renderMediaGrid();
+}
+
+function renderCategories() {
+  const list = document.getElementById('category-list');
+  const cats = state.categories[state.activeTab] || [];
+
+  list.innerHTML = `<li class="${state.currentCategory === 'all' ? 'active' : ''}" onclick="selectCategory('all', 'Todos')">Todos</li>`;
+  cats.forEach(cat => {
+    const li = document.createElement('li');
+    li.textContent = cat.category_name;
+    li.className = state.currentCategory === String(cat.category_id) ? 'active' : '';
+    li.onclick = () => selectCategory(String(cat.category_id), cat.category_name);
+    list.appendChild(li);
+  });
+}
+
+function selectCategory(catId, catName) {
+  state.currentCategory = catId;
+  document.getElementById('current-category-title').textContent = catName;
+  renderCategories();
+  renderMediaGrid();
+}
+
+function filterContent() {
+  renderMediaGrid();
+}
+
+function renderMediaGrid() {
+  const grid = document.getElementById('media-grid');
+  const search = document.getElementById('search-input').value.toLowerCase();
+  let list = state.items[state.activeTab] || [];
+
+  if (state.currentCategory !== 'all') {
+    list = list.filter(item => String(item.category_id) === state.currentCategory);
+  }
+  if (search) {
+    list = list.filter(item => (item.name || '').toLowerCase().includes(search));
+  }
+
+  document.getElementById('items-count').textContent = `${list.length} itens`;
+  // Limita a 200 itens na tela inicial para performance instantânea
+  const visibleList = list.slice(0, 200);
+
+  grid.innerHTML = visibleList.map((item, idx) => {
+    const img = item.stream_icon || item.cover || 'https://placehold.co';
+    const isLive = state.activeTab === 'live';
+    return `
+      <div class="media-card ${isLive ? 'live-card' : ''}" onclick='openMedia(${JSON.stringify(item).replace(/'/g, "&#39;")})'>
+        <img class="media-poster" src="${img}" loading="lazy" onerror="this.src='https://placehold.co'" />
+        <div class="media-info" title="${item.name}">${item.name}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+// REPRODUÇÃO E PLAYERS EXTERNOS
+async function openMedia(item) {
+  const modal = document.getElementById('player-modal');
+  const epContainer = document.getElementById('series-episodes');
+  const videoWrapper = document.getElementById('video-wrapper');
+  document.getElementById('modal-title').textContent = item.name;
+  epContainer.classList.add('hidden');
+  videoWrapper.classList.remove('hidden');
+
+  // Se for Série no modo Xtream, busca os episódios primeiro
+  if (state.activeTab === 'series' && state.mode === 'xtream' && item.series_id) {
+    videoWrapper.classList.add('hidden');
+    epContainer.classList.remove('hidden');
+    epContainer.innerHTML = '<p>Carregando episódios...</p>';
+    modal.classList.remove('hidden');
+
+    const infoUrl = applyProxy(`${state.server}/player_api.php?username=${state.user}&password=${state.pass}&action=get_series_info&series_id=${item.series_id}`);
+    const data = await fetch(infoUrl).then(r => r.json());
+    const episodes = data.episodes || {};
+
+    let html = '';
+    Object.keys(episodes).forEach(season => {
+      episodes[season].forEach(ep => {
+        const streamUrl = `${state.server}/series/${state.user}/${state.pass}/${ep.id}.${ep.container_extension || 'mp4'}`;
+        html += `<button class="ep-btn" onclick="playStream('${streamUrl}', '${item.name} - T${season}E${ep.episode_num}')">T${season} E${ep.episode_num} - ${ep.title || 'Episódio'}</button>`;
+      });
+    });
+    epContainer.innerHTML = html || '<p>Nenhum episódio encontrado.</p>';
+    return;
+  }
+
+  // Monta URL final do stream
+  let streamUrl = item.direct_url;
+  if (!streamUrl && state.mode === 'xtream') {
+    if (state.activeTab === 'live') {
+      streamUrl = `${state.server}/live/${state.user}/${state.pass}/${item.stream_id}.m3u8`;
+    } else if (state.activeTab === 'movies') {
+      streamUrl = `${state.server}/movie/${state.user}/${state.pass}/${item.stream_id}.${item.container_extension || 'mp4'}`;
+    }
+  }
+
+  playStream(streamUrl, item.name);
+}
+
+function playStream(url, title) {
+  state.currentStreamUrl = url;
+  const engine = document.getElementById('player-engine').value;
+
+  if (engine !== 'internal') {
+    openExternal(engine);
+    return;
+  }
+
