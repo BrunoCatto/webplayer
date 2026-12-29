@@ -248,5 +248,25 @@ function playStream(streamUrl, isLive) {
   stopPlayers();
   document.getElementById('now-status').textContent = 'Conectando ao vídeo...';
 
-  if (isLive && streamUrl.indexOf('.ts') !== -1 && typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback) {
+     tsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: streamUrl });
+    tsPlayer.attachMediaElement(v);
+    tsPlayer.load();
+    tsPlayer.play();
+    document.getElementById('now-status').textContent = 'Reproduzindo ao vivo (TS)';
+    tsPlayer.on(mpegts.Events.ERROR, function() {
+      document.getElementById('now-status').textContent = 'Bloqueado no player embutido. Use o botão azul abaixo para assistir:';
+    });
+  } else {
+    v.src = streamUrl;
+    v.play().then(function() { document.getElementById('now-status').textContent = 'Reproduzindo'; })
+      .catch(function() { document.getElementById('now-status').textContent = 'Clique no play ou use o botão azul abaixo:'; });
   }
+}
+
+function logout() {
+  stopPlayers();
+  document.getElementById('btn-external').style.display = 'none';
+  document.getElementById('app-screen').style.display = 'none';
+  document.getElementById('login-screen').style.display = 'flex';
+}
+
