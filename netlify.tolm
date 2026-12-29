@@ -1,5 +1,0 @@
-[[redirects]]
-  from = "/api/*"
-  to = "https://fs227.com"
-  status = 200
-  force = true
