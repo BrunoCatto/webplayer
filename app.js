@@ -1,5 +1,5 @@
 const app = { mode: 'xt', url: '', user: '', pass: '', tab: 'live', cat: 'all', cats: {}, items: {}, stream: '', title: '' };
-let hls = null, ts = null;
+let hls = null, ts = null, plyr = null;
 const $ = id => document.getElementById(id);
 
 $('t-xt').onclick = () => {
@@ -150,12 +150,13 @@ function renderGrid() {
 async function openItem(item) {
   $('m-title').textContent = item.name;
   $('eps').classList.add('hidden');
-  $('vid').classList.remove('hidden');
+  $('stage').classList.remove('hidden');
+  $('p-status').textContent = '';
 
   const sid = item.series_id || item.id;
   if (app.tab === 'series' && app.mode === 'xt' && sid) {
     stopVid();
-    $('vid').classList.add('hidden');
+    $('stage').classList.add('hidden');
     $('eps').classList.remove('hidden');
     $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Carregando episódios...</p>';
     $('modal').classList.remove('hidden');
@@ -186,7 +187,7 @@ async function openItem(item) {
       });
 
       if (!$('eps').children.length) {
-        $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio disponível para esta série.</p>';
+        $('eps').innerHTML = '<p style="color:#94a3b8;grid-column:1/-1;">Nenhum episódio encontrado para esta série.</p>';
       }
     } catch (err) {
       $('eps').innerHTML = `<p style="color:#fca5a5;grid-column:1/-1;">Erro ao buscar episódios: ${err.message}</p>`;
@@ -204,7 +205,7 @@ async function openItem(item) {
   play(u, item.name);
 }
 
-function play(u, title) {
+function play(u, title, isFallback = false) {
   app.stream = u;
   app.title = title;
   const eng = $('engine').value;
@@ -215,34 +216,24 @@ function play(u, title) {
 
   $('m-title').textContent = title;
   $('eps').classList.add('hidden');
-  $('vid').classList.remove('hidden');
+  $('stage').classList.remove('hidden');
   $('modal').classList.remove('hidden');
+  $('p-status').textContent = 'Conectando ao stream...';
   stopVid();
 
+  // Recria o elemento video limpo para o Plyr não manter estado antigo
+  $('stage').innerHTML = '<video id="vid" controls autoplay playsinline></video>';
   const v = $('vid');
+
+  if (window.Plyr) {
+    plyr = new Plyr(v, { autoplay: true, controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'pip', 'fullscreen'] });
+  }
+
   if (u.includes('.m3u8') && window.Hls && Hls.isSupported()) {
-    hls = new Hls();
+    hls = new Hls({ enableWorker: true, lowLatencyMode: true });
     hls.loadSource(u);
     hls.attachMedia(v);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
-    hls.on(Hls.Events.ERROR, (_, data) => {
-      if (data.fatal && u.endsWith('.m3u8')) {
-        // Fallback automático para .ts se o servidor não entregar .m3u8
-        play(u.replace(/\.m3u8$/, '.ts'), title);
-      }
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      $('p-status').textContent = 'Reproduzindo ao vivo (HLS)';
+      v.play().catch(() => {});
     });
-  } else if (u.includes('.ts') && window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
-    ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: u });
-    ts.attachMediaElement(v);
-    ts.load();
-    ts.play().catch(() => {});
-  } else {
-    v.src = u;
-    v.play().catch(() => {});
-  }
-}
-
-function extPlay(t) {
-  const u = app.stream;
-  if (!u) return;
-
