@@ -248,7 +248,10 @@ function playStream(streamUrl, isLive) {
   stopPlayers();
   document.getElementById('now-status').textContent = 'Conectando ao vídeo...';
 
-     tsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: streamUrl });
+  var canMpegts = isLive && streamUrl.indexOf('.ts') !== -1 && typeof mpegts !== 'undefined' && mpegts.getFeatureList().mseLivePlayback;
+
+  if (canMpegts) {
+    tsPlayer = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: streamUrl });
     tsPlayer.attachMediaElement(v);
     tsPlayer.load();
     tsPlayer.play();
@@ -258,8 +261,11 @@ function playStream(streamUrl, isLive) {
     });
   } else {
     v.src = streamUrl;
-    v.play().then(function() { document.getElementById('now-status').textContent = 'Reproduzindo'; })
-      .catch(function() { document.getElementById('now-status').textContent = 'Clique no play ou use o botão azul abaixo:'; });
+    v.play().then(function() {
+      document.getElementById('now-status').textContent = 'Reproduzindo';
+    }).catch(function() {
+      document.getElementById('now-status').textContent = 'Clique no play ou use o botão azul abaixo:';
+    });
   }
 }
 
