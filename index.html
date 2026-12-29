@@ -3,17 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IPTV Universal Web Player</title>
+  <title>IPTV Web Player</title>
   <link rel="stylesheet" href="style.css">
   <script src="mpegts.min.js"></script>
+  <script src="https://cloudflare.com"></script>
 </head>
 <body>
 
+  <!-- TELA DE LOGIN -->
   <div id="login-screen">
     <div class="login-card">
       <div class="login-header">
-        <h1>IPTV <span>STREAM PLAYER</span></h1>
-        <p>Acesse com qualquer servidor Xtream Codes ou Lista M3U</p>
+        <h1>IPTV <span>WEB PLAYER</span></h1>
+        <p>Conexão direta e segura pelo navegador</p>
       </div>
 
       <div class="mode-switch">
@@ -23,8 +25,8 @@
 
       <div id="form-xtream">
         <div class="field">
-          <label>DNS / Servidor (http:// ou https://)</label>
-          <input type="text" id="x-dns" placeholder="http://servidor.com:8080">
+          <label>Servidor / DNS (ex: https://seu-dns.com)</label>
+          <input type="text" id="x-dns" placeholder="https://...">
         </div>
         <div class="field">
           <label>Usuário</label>
@@ -34,13 +36,13 @@
           <label>Senha</label>
           <input type="password" id="x-pass" placeholder="Digite sua senha">
         </div>
-        <button type="button" class="btn-connect" onclick="loginXtream()">Entrar no Player</button>
+        <button type="button" class="btn-connect" onclick="loginXtream()">Conectar</button>
       </div>
 
       <div id="form-m3u" style="display: none;">
         <div class="field">
-          <label>URL da Lista M3U / M3U8</label>
-          <input type="text" id="m3u-url" placeholder="http://.../get.php?username=...">
+          <label>Link da Lista M3U / M3U8</label>
+          <input type="text" id="m3u-url" placeholder="https://.../get.php?username=...">
         </div>
         <button type="button" class="btn-connect" onclick="loginM3U()">Carregar Lista</button>
       </div>
@@ -49,6 +51,7 @@
     </div>
   </div>
 
+  <!-- TELA DO PLAYER -->
   <div id="app-screen">
     <header>
       <div class="logo">IPTV <span>PLAYER</span></div>
@@ -58,7 +61,7 @@
         <button type="button" class="tab-btn" onclick="switchTab('series', this)">Séries</button>
       </nav>
       <div class="actions">
-        <input type="text" id="search-box" placeholder="Buscar título..." onkeyup="filterGrid()">
+        <input type="text" id="search-box" placeholder="Buscar canal, filme..." onkeyup="filterGrid()">
         <button type="button" class="btn-logout" onclick="logout()">Sair</button>
       </div>
     </header>
@@ -70,7 +73,7 @@
         <video id="video-el" controls playsinline></video>
         <div class="media-details">
           <h3 id="now-title">Nenhum conteúdo selecionado</h3>
-          <p id="now-status">Escolha uma categoria e clique para reproduzir.</p>
+          <p id="now-status">Escolha uma categoria e clique para assistir.</p>
         </div>
         <div id="seasons-episodes"></div>
       </section>
