@@ -32,10 +32,11 @@ function setLoginStatus(text, isErr) {
 }
 
 async function fetchSmartJson(url) {
-  try {
-    var res = await fetch(url);
-    if (res.ok) return await res.json();
-  } catch (e) {}
+  var res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return await res.json();
+}
+ catch (e) {}
   // Fallback leve apenas para dados JSON se o servidor bloquear CORS na lista
   var fallback = 'https://corsproxy.io?' + encodeURIComponent(url);
   var res2 = await fetch(fallback);
