@@ -1,91 +1,159 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IPTV Web Player</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="mpegts.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StreamX - WebPlayer Universal IPTV</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Bibliotecas para reproduzir HLS (.m3u8) e MPEG-TS (.ts) no navegador -->
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <!-- Ícones Lucide -->
+  <script src="https://unpkg.com"></script>
 </head>
 <body>
 
   <!-- TELA DE LOGIN -->
-  <div id="login-screen">
+  <div id="login-screen" class="login-wrapper">
     <div class="login-card">
-      <div class="login-header">
-        <h1>IPTV <span>WEB PLAYER</span></h1>
-        <p>Conexão segura e universal pelo navegador</p>
+      <div class="brand">
+        <i data-lucide="tv" class="brand-icon"></i>
+        <h1>Stream<span>X</span></h1>
+      </div>
+      <p class="subtitle">WebPlayer Universal Xtream & M3U</p>
+
+      <!-- Seletor de Tipo de Login -->
+      <div class="login-tabs">
+        <button class="tab-btn active" onclick="switchLoginType('xtream')">Xtream Codes</button>
+        <button class="tab-btn" onclick="switchLoginType('m3u')">Lista M3U</button>
       </div>
 
-      <div class="mode-switch">
-        <button type="button" class="mode-btn active" id="btn-xtream" onclick="setMode('xtream')">Xtream Codes</button>
-        <button type="button" class="mode-btn" id="btn-m3u" onclick="setMode('m3u')">Lista M3U</button>
-      </div>
-
-      <div id="form-xtream">
-        <div class="field">
-          <label>Servidor / DNS (http:// ou https://)</label>
-          <input type="text" id="x-dns" placeholder="https://seu-dns.com">
+      <!-- Formulário Xtream Codes -->
+      <form id="xtream-form" onsubmit="handleXtreamLogin(event)">
+        <div class="input-group">
+          <label>URL do Servidor (DNS)</label>
+          <input type="url" id="xtream-url" placeholder="http://servidor.com:8080" required />
         </div>
-        <div class="field">
+        <div class="input-group">
           <label>Usuário</label>
-          <input type="text" id="x-user" placeholder="Digite seu usuário">
+          <input type="text" id="xtream-user" placeholder="Seu usuário" required />
         </div>
-        <div class="field">
+        <div class="input-group">
           <label>Senha</label>
-          <input type="password" id="x-pass" placeholder="Digite sua senha">
+          <input type="password" id="xtream-pass" placeholder="Sua senha" required />
         </div>
-        <button type="button" class="btn-connect" onclick="loginXtream()">Conectar</button>
-      </div>
+        <div class="input-group">
+          <label>Proxy CORS (Opcional - Resolve bloqueio HTTPS/HTTP)</label>
+          <input type="url" id="cors-proxy" placeholder="https://workers.dev" />
+          <small>Deixe em branco se o servidor já tiver HTTPS e CORS liberado.</small>
+        </div>
+        <button type="submit" class="btn-primary" id="btn-login-xtream">Conectar ao Servidor</button>
+      </form>
 
-      <div id="form-m3u" style="display: none;">
-        <div class="field">
+      <!-- Formulário Lista M3U -->
+      <form id="m3u-form" class="hidden" onsubmit="handleM3ULogin(event)">
+        <div class="input-group">
           <label>Link da Lista M3U / M3U8</label>
-          <input type="text" id="m3u-url" placeholder="https://.../get.php?username=...">
+          <input type="url" id="m3u-url" placeholder="http://servidor.com..." required />
         </div>
-        <button type="button" class="btn-connect" onclick="loginM3U()">Carregar Lista</button>
-      </div>
+        <div class="input-group">
+          <label>Proxy CORS (Opcional)</label>
+          <input type="url" id="m3u-proxy" placeholder="https://workers.dev" />
+        </div>
+        <button type="submit" class="btn-primary" id="btn-login-m3u">Carregar Lista M3U</button>
+      </form>
 
-      <div id="login-status">Pronto para conectar.</div>
+      <div id="login-error" class="error-msg hidden"></div>
     </div>
   </div>
 
-  <!-- TELA DO PLAYER -->
-  <div id="app-screen">
-    <header>
-      <div class="logo">IPTV <span>PLAYER</span></div>
-      <nav class="tabs">
-        <button type="button" class="tab-btn active" onclick="switchTab('live', this)">TV ao Vivo</button>
-        <button type="button" class="tab-btn" onclick="switchTab('vod', this)">Filmes</button>
-        <button type="button" class="tab-btn" onclick="switchTab('series', this)">Séries</button>
+  <!-- INTERFACE PRINCIPAL DO PLAYER -->
+  <div id="app-screen" class="app-wrapper hidden">
+    <!-- Barra Superior -->
+    <header class="topbar">
+      <div class="brand">
+        <i data-lucide="tv" class="brand-icon"></i>
+        <h2>Stream<span>X</span></h2>
+      </div>
+
+      <nav class="main-nav">
+        <button class="nav-btn active" data-tab="live" onclick="switchCategoryTab('live')">
+          <i data-lucide="radio"></i> Canais ao Vivo
+        </button>
+        <button class="nav-btn" data-tab="movies" onclick="switchCategoryTab('movies')">
+          <i data-lucide="film"></i> Filmes
+        </button>
+        <button class="nav-btn" data-tab="series" onclick="switchCategoryTab('series')">
+          <i data-lucide="clapperboard"></i> Séries
+        </button>
       </nav>
-      <div class="actions">
-        <input type="text" id="search-box" placeholder="Buscar canal, filme..." onkeyup="filterGrid()">
-        <button type="button" class="btn-logout" onclick="logout()">Sair</button>
+
+      <div class="topbar-actions">
+        <div class="search-box">
+          <i data-lucide="search"></i>
+          <input type="text" id="search-input" placeholder="Buscar título ou canal..." oninput="filterContent()" />
+        </div>
+        <select id="player-engine" title="Escolha onde abrir o vídeo">
+          <option value="internal">Player Web (Interno)</option>
+          <option value="vlc">Abrir no VLC</option>
+          <option value="mx">Abrir no MX Player (Android)</option>
+          <option value="wvc">Web Video Caster</option>
+          <option value="copy">Copiar Link do Stream</option>
+        </select>
+        <button class="btn-logout" onclick="logout()" title="Sair">
+          <i data-lucide="log-out"></i>
+        </button>
       </div>
     </header>
 
-    <div class="workspace">
-      <aside class="sidebar" id="cat-list"></aside>
-      <main class="content-grid" id="media-grid"></main>
-      <section class="player-area">
-        <video id="video-el" controls playsinline></video>
-                <div class="media-details">
-          <h3 id="now-title">Nenhum conteúdo selecionado</h3>
-          <p id="now-status">Escolha uma categoria e clique para assistir.</p>
-          
-                    <div id="external-actions" style="display:none; margin-top:12px; gap:8px; flex-wrap:wrap;">
-            <button type="button" onclick="openInExternalPlayer()" style="flex:2; padding:11px; background:#f97316; color:#fff; border:none; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;">▶ Abrir no VLC / Player do Dispositivo</button>
-            <button type="button" id="btn-copy" onclick="copyStreamUrl()" style="flex:1; padding:11px; background:#334155; color:#fff; border:none; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;">Copiar Link</button>
-          </div>
-        </div>
+    <!-- Conteúdo Principal -->
+    <div class="content-area">
+      <!-- Menu Lateral de Categorias -->
+      <aside class="sidebar">
+        <h3>Categorias</h3>
+        <ul id="category-list"></ul>
+      </aside>
 
-        <div id="seasons-episodes"></div>
-      </section>
+      <!-- Grade de Canais / Filmes / Séries -->
+      <main class="grid-container">
+        <div class="grid-header">
+          <h2 id="current-category-title">Todos os Canais</h2>
+          <span id="items-count">0 itens</span>
+        </div>
+        <div id="media-grid" class="media-grid"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL DO PLAYER INTERNO E EPISÓDIOS -->
+  <div id="player-modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-title">Reproduzindo</h3>
+        <button class="close-btn" onclick="closeModal()"><i data-lucide="x"></i></button>
+      </div>
+
+      <!-- Área de Vídeo -->
+      <div id="video-wrapper" class="video-wrapper">
+        <video id="video-player" controls autoplay playsinline></video>
+      </div>
+
+      <!-- Barra de Players Externos Rápidos dentro do Modal -->
+      <div class="external-bar">
+        <span>Problemas no navegador? Abra externamente:</span>
+        <div class="ext-buttons">
+          <button onclick="openExternal('vlc')">VLC</button>
+          <button onclick="openExternal('mx')">MX Player</button>
+          <button onclick="openExternal('wvc')">Web Video Caster</button>
+          <button onclick="openExternal('copy')">Copiar URL</button>
+        </div>
+      </div>
+
+      <!-- Lista de Temporadas/Episódios (Para Séries) -->
+      <div id="series-episodes" class="series-episodes hidden"></div>
     </div>
   </div>
 
   <script src="app.js"></script>
 </body>
 </html>
-
